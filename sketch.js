@@ -691,7 +691,7 @@ class SprawlScene {
       if(!this.contact&&now-this.victorySince>=280){
         this.contact=true;this.wrist=null;this.turn=0;this.drive=0;
         if(this.growArmed&&this.active){
-          this.growArmed=false;this.notice('Crystal resting','Open your palm, then show V again to plant');
+          this.growArmed=false;this.notice('Crystal resting','Change pose, then show V again to plant');
         }else{
           this.seed({x:(p[8].x+p[12].x)/2,y:(p[8].y+p[12].y)/2});
           this.growArmed=true;this.paused=false;
@@ -700,13 +700,13 @@ class SprawlScene {
       return;
     }
     this.victorySince=null;
-    if(poses[0].gesture==='Open_Palm'){
-      this.contact=false;
+    if(poses[0].gesture!=='None')this.contact=false;
+    if(poses[0].gesture==='Thumb_Up'){
       if(this.growArmed&&this.active){
-        this.drive=clamp((ratio-.3)*1.5,.25,2.0);
+        this.drive=.9;
         const a=Math.atan2(p[9].y-p[0].y,(p[9].x-p[0].x)*(h.aspect||4/3));if(this.wrist===null)this.wrist=a;
         const d=Math.atan2(Math.sin(a-this.wrist),Math.cos(a-this.wrist));this.turn=mix(this.turn,Math.abs(d)<.055?0:clamp(d*1.7,-1.6,1.6),.35);
-        this.notice(this.paused?'Growth paused':Math.abs(this.turn)>.16?'Guiding the frost':'Crystal unfolding',this.paused?'Use Pause to resume':'Open palm to grow · V to stop');
+        this.notice(this.paused?'Growth paused':Math.abs(this.turn)>.16?'Guiding the frost':'Crystal unfolding',this.paused?'Use Pause to resume':'Thumb up to grow · V to stop');
       }
     }
   }
@@ -733,7 +733,7 @@ class SprawlScene {
 
     for(let i=0;i<6;i++){const a=i*TAU/6-Math.PI/2,b={x:q.x+Math.cos(a)*12,y:q.y+Math.sin(a)*12};
       this.add(q,b,0);this.tips.push({x:b.x,y:b.y,a,age:0,group:this.active,depth:0});}
-    this.notice('A six-arm crystal takes root','V: plant or stop · Open palm: grow · OK: ice globe');
+    this.notice('A six-arm crystal takes root','V: plant or stop · Thumb up: grow · OK: ice globe');
   }
   spawnOrb(p={x:.58,y:.38}){
     this.selectEffect('orb',true);this.contact=false;
@@ -982,7 +982,7 @@ function infer(now){if(cameraState!=='ready'||!recognizer)return;if(video.readyS
 function loop(now){const dt=Math.min(.05,Math.max(0,(now-lastFrame)/1000));lastFrame=now;if(!document.hidden){bodyInteractions.tick(now);infer(now);controller.tick(now);artwork.draw(dt,bodyInteractions.updateHalo(now,dt));bodyInteractions.drawHalo(now);if(controller.state.scene==='sprawl')sprawl.draw(dt,now);}requestAnimationFrame(loop);}requestAnimationFrame(loop);
 cameraButton.addEventListener('click',startCamera);$('#toggleCamera').addEventListener('click',()=>{const collapsed=$('#cameraBox').classList.toggle('collapsed');$('#toggleCamera').textContent=collapsed?'+':'−';$('#toggleCamera').setAttribute('aria-expanded',String(!collapsed));});
 $$('[data-scene]').forEach(b=>b.addEventListener('click',()=>controller.switchScene(b.dataset.scene)));
-function manualAction(name){if(controller.state.scene==='sprawl'){sprawl.inputSource='manual';if(name==='grow'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive?0:.8;if(sprawl.drive)sprawl.paused=false;sprawl.notice(sprawl.drive?'Branches unfolding':'Growth resting','Show V, then open your palm to grow');}if(name==='orb')sprawl.spawnOrb();if(name==='shatter')sprawl.shatterOrb();if(name==='connect')sprawl.connect();if(name==='turn'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive||.8;sprawl.turn=sprawl.turn>0?-.9:.9;sprawl.notice(sprawl.turn>0?'Turning clockwise':'Turning counterclockwise','Click Turn again to reverse');}if(name==='pause')sprawl.toggle();if(name==='view'){sprawl.zoom=sprawl.zoom>.7?.5:1;sprawl.notice('A wider winter',Math.round(sprawl.zoom*100)+'% view');}return;}if(name==='pinch'){const slider=$('#sizeSlider');slider.focus();controller.action('scale',{value:controller.state.scale>=1.4?.7:controller.state.scale+.25});toast('Drag Size or press + / -');return;}controller.action(name);if(name==='Pointing_Up'){for(let i=1;i<=18;i++)artwork.trail(.39+i*.018,.48+Math.sin(i*.3)*.045,{x:.39+(i-1)*.018,y:.48+Math.sin((i-1)*.3)*.045});}const b=$$('[data-action]').find(b=>b.dataset.action===name);if(b){$$('[data-action]').forEach(x=>x.classList.remove('is-active'));b.classList.add('is-active');clearTimeout(activeTimer);activeTimer=setTimeout(()=>b.classList.remove('is-active'),700);}}
+function manualAction(name){if(controller.state.scene==='sprawl'){sprawl.inputSource='manual';if(name==='grow'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive?0:.8;if(sprawl.drive)sprawl.paused=false;sprawl.notice(sprawl.drive?'Branches unfolding':'Growth resting','Show V, then give a thumbs-up to grow');}if(name==='orb')sprawl.spawnOrb();if(name==='shatter')sprawl.shatterOrb();if(name==='connect')sprawl.connect();if(name==='turn'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive||.8;sprawl.turn=sprawl.turn>0?-.9:.9;sprawl.notice(sprawl.turn>0?'Turning clockwise':'Turning counterclockwise','Click Turn again to reverse');}if(name==='pause')sprawl.toggle();if(name==='view'){sprawl.zoom=sprawl.zoom>.7?.5:1;sprawl.notice('A wider winter',Math.round(sprawl.zoom*100)+'% view');}return;}if(name==='pinch'){const slider=$('#sizeSlider');slider.focus();controller.action('scale',{value:controller.state.scale>=1.4?.7:controller.state.scale+.25});toast('Drag Size or press + / -');return;}controller.action(name);if(name==='Pointing_Up'){for(let i=1;i<=18;i++)artwork.trail(.39+i*.018,.48+Math.sin(i*.3)*.045,{x:.39+(i-1)*.018,y:.48+Math.sin((i-1)*.3)*.045});}const b=$$('[data-action]').find(b=>b.dataset.action===name);if(b){$$('[data-action]').forEach(x=>x.classList.remove('is-active'));b.classList.add('is-active');clearTimeout(activeTimer);activeTimer=setTimeout(()=>b.classList.remove('is-active'),700);}}
 $$('[data-action]').forEach(b=>b.addEventListener('click',()=>manualAction(b.dataset.action)));$('#sizeSlider').addEventListener('input',e=>controller.action(controller.state.scene==='bloom'?'scale':'speed',{value:Number(e.target.value)/100}));
 const dialog=$('#helpDialog');$('#helpButton').addEventListener('click',()=>dialog.showModal());$('#closeHelp').addEventListener('click',()=>dialog.close());$('#guideDone').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
 $('#fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Fullscreen unavailable');}catch{toast('Open in a browser for fullscreen');}});
@@ -995,25 +995,20 @@ addEventListener('pointermove',e=>{if(controller.state.fieldSource==='manual'&&c
 // BODY_INTERACTION_START — 身体动作扩展；模型已内嵌，只需替换 sketch.js。
 // 可调参数集中在这里：动作保持时间、耸肩阈值、身体识别间隔。
 const BODY_CONFIG = {
-  holdMs: 320, postureHoldMs: 1000, releaseMs: 650, poseInterval: 120,
+  holdMs: 320, postureHoldMs: 600, releaseMs: 650, poseInterval: 120,
   openArmRatio: 2.35, closeArmRatio: 1.1
 };
-// Body-only posture: both elbows bent and both forearms upright beside shoulders.
-// Fists are the visual instruction; finger landmarks and hand labels are not required.
-function bodyUprightForearms(p,aspect){
-  const visible=i=>p?.[i]&&Number.isFinite(p[i].x)&&Number.isFinite(p[i].y)&&(p[i].visibility??1)>.35;
+// Both bent arms bring each hand to the shoulder on the same side.
+function bodyHandsOnShoulders(p,aspect){
+  const visible=i=>p[i]&&(p[i].visibility??1)>.35;
   if(![11,12,13,14,15,16].every(visible))return false;
-  const width=Math.max(.08,Math.abs(p[11].x-p[12].x)*aspect);
-  const center=(p[11].x+p[12].x)/2;
-  return [[11,13,15],[12,14,16]].every(([s,e,w])=>{
+  const width=Math.max(.08,Math.hypot((p[11].x-p[12].x)*aspect,p[11].y-p[12].y));
+  return [[11,13,15,19],[12,14,16,20]].every(([s,e,w,f])=>{
     const shoulder=p[s],elbow=p[e],wrist=p[w];
-    const rise=elbow.y-wrist.y;
-    const upright=rise>width*.48&&Math.abs(wrist.x-elbow.x)*aspect<rise*.62;
-    const besideShoulder=wrist.y>shoulder.y-width*.85&&wrist.y<shoulder.y+width*.28;
-    const elbowLow=elbow.y>shoulder.y+width*.22&&elbow.y<shoulder.y+width*1.7;
-    const ownSide=(wrist.x-center)*Math.sign(shoulder.x-center)>width/aspect*.15;
-    const comfortableReach=Math.abs(wrist.x-shoulder.x)*aspect<width*1.15;
-    return upright&&besideShoulder&&elbowLow&&ownSide&&comfortableReach;
+    const distanceToShoulder=point=>Math.hypot((point.x-shoulder.x)*aspect,point.y-shoulder.y);
+    const handNear=visible(f)?distanceToShoulder(p[f])<width*.23:distanceToShoulder(wrist)<width*.29;
+    return handNear&&distanceToShoulder(wrist)<width*.47&&
+      elbow.y>shoulder.y+width*.16&&elbow.y>wrist.y+width*.18;
   });
 }
 function bodyLean(p,aspect){
@@ -1035,7 +1030,7 @@ class BodyInteractions {
     this.samples=[];this.baseline=null;this.raised=false;this.shrugAt=-Infinity;
     this.shrugCandidate=null;this.shrugNeutral=null;this.haloUntil=0;this.halo=0;this.lastHaloDraw=0;this.shrugLevel=0;
     this.candidate='';this.since=0;this.latched='';this.lastSpecial=-Infinity;
-    this.wind=0;this.neutralLean=0;this.hugArmed=true;this.hugReleaseSince=null;this.scene=null;this.pose=null;this.lastGood=-Infinity;
+    this.wind=0;this.neutralLean=0;this.scene=null;this.pose=null;this.lastGood=-Infinity;
     this.lastPoseAt=-Infinity;this.lastPoseVideo=-1;this.poseErrors=0;
     controller.state.bodyWind=0;controller.state.bodySnowPulse=0;
   }
@@ -1096,7 +1091,7 @@ class BodyInteractions {
   }
   tick(now){
     const s=controller.state;
-    if(this.scene!==s.scene){this.scene=s.scene;this.candidate='';this.latched='';this.raised=false;this.lastSpecial=-Infinity;this.wind=0;this.hugArmed=true;this.hugReleaseSince=null;s.bodyWind=0;s.bodySnowPulse=0;}
+    if(this.scene!==s.scene){this.scene=s.scene;this.candidate='';this.latched='';this.raised=false;this.lastSpecial=-Infinity;this.wind=0;s.bodyWind=0;s.bodySnowPulse=0;}
     if(!this.enabled||cameraState!=='ready'||document.hidden)return;
     if(!this.task){void this.load();return;}
     if(now-this.lastPoseAt<BODY_CONFIG.poseInterval||video.readyState<2||this.lastPoseVideo===video.currentTime)return;
@@ -1161,22 +1156,13 @@ class BodyInteractions {
     const shoulder=Math.max(.08,Math.abs(p[11].x-p[12].x)*aspect);
     if(s.scene==='bloom'){
       if(![13,14,15,16].every(i=>this.point(p,i)))return false;
-      const embrace=bodyUprightForearms(p,aspect);
-      if(embrace){
-        this.hugReleaseSince=null;
+      if(bodyHandsOnShoulders(p,aspect)){
         if(this.stable('halo',now)&&now-this.since>=BODY_CONFIG.postureHoldMs){
-          if(this.hugArmed){this.hugArmed=false;this.latched='halo';this.lastSpecial=now;this.note('Upright forearms · snow halo');}
-          if(this.latched==='halo')this.haloUntil=now+1200;
+          if(this.latched!=='halo')this.note('Hands on shoulders · snow halo');
+          this.latched='halo';this.lastSpecial=now;this.haloUntil=now+450;
         }
         return true;
       }
-      const chest=(p[11].y+p[12].y)/2;
-      const resting=[15,16].every(i=>p[i].y>chest+shoulder*.95);
-      const spread=Math.abs(p[15].x-p[16].x)*aspect>shoulder*1.65;
-      if(resting||spread){
-        if(this.hugReleaseSince===null)this.hugReleaseSince=now;
-        if(now-this.hugReleaseSince>=500)this.hugArmed=true;
-      }else this.hugReleaseSince=null;
       const ratio=Math.abs(p[15].x-p[16].x)*aspect/shoulder;
       const midY=(p[11].y+p[12].y)/2;
       const nearChest=[15,16].every(i=>Math.abs(p[i].y-midY)<shoulder*.9);
