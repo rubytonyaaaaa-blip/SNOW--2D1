@@ -177,8 +177,8 @@ class SnowController {
     }
     if(valid.length)this.lastHandTime=now;
     if(this.state.scene==='bloom'&&bodyInteractions.bloomBodyActive)return;
+    if(this.state.scene==='sprawl'&&bodyInteractions.sprawlBodyActive){this.navHistory=[];return;}
     if(this.navigation(valid,now))return;
-    if(this.state.scene==='sprawl'&&bodyInteractions.sprawlBodyActive)return;
     if(this.state.scene==='sprawl'){sprawl.process(valid,now);return;}
     const hands = input.filter(h => h.points?.length === 21 && h.points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
     if (!hands.length) { this.tick(now); return; }
@@ -1269,22 +1269,27 @@ class BodyInteractions {
     // 冰球的双握拳爆破仍然优先。
     if(sprawl.effect==='orb'&&hands.length===2&&hands.every(h=>handPose(h).gesture==='Closed_Fist'))return false;
     if([13,14,15,16].every(i=>Number.isFinite(p[i]?.x)&&Number.isFinite(p[i]?.y)&&(p[i].visibility??1)>.23)){
-      const A=p[13],B=p[15],C=p[14],D=p[16];
-      const cross=(a,b)=>a.x*b.y-a.y*b.x;
-      const u={x:B.x-A.x,y:B.y-A.y},v={x:D.x-C.x,y:D.y-C.y},w={x:C.x-A.x,y:C.y-A.y};
-      const denominator=cross(u,v);
-      const t=Math.abs(denominator)>.0001?cross(w,v)/denominator:-1;
-      const q=Math.abs(denominator)>.0001?cross(w,u)/denominator:-1;
-      const intersection=t>.025&&t<.99&&q>.025&&q<.99;
-      const swapped=(B.x-D.x)*(A.x-C.x)<0;
-      const aboveWaist=[B,D].every(w=>w.y<(p[11].y+p[12].y)/2+shoulder*1.3);
-      const angle=Math.abs(denominator)*aspect/Math.max(.001,Math.hypot(u.x*aspect,u.y)*Math.hypot(v.x*aspect,v.y));
-      if(aboveWaist&&intersection&&swapped&&angle>.24){
-        special='cross';
+      const arms=[[p[13],p[15]],[p[14],p[16]]].map(([elbow,wrist])=>({
+        elbow:{x:elbow.x*aspect,y:elbow.y},
+        wrist:{x:wrist.x*aspect,y:wrist.y},
+        dx:(wrist.x-elbow.x)*aspect,dy:wrist.y-elbow.y
+      }));
+      const vertical=arms.find(arm=>-arm.dy>shoulder*.22&&Math.abs(arm.dx)<-arm.dy*.85);
+      if(vertical){
+        const horizontal=arms.find(arm=>arm!==vertical);
+        if(Math.abs(horizontal.dx)>shoulder*.27&&Math.abs(horizontal.dy)<Math.abs(horizontal.dx)*.65){
+          const dx=horizontal.elbow.x-vertical.elbow.x,dy=horizontal.elbow.y-vertical.elbow.y;
+          const det=vertical.dx*horizontal.dy-vertical.dy*horizontal.dx;
+          const t=(dx*horizontal.dy-dy*horizontal.dx)/det;
+          const q=(dx*vertical.dy-dy*vertical.dx)/det;
+          const y=vertical.elbow.y+t*vertical.dy;
+          const chest=(p[11].y+p[12].y)/2;
+          if(t>=.04&&t<=1.05&&q>=.04&&q<=1.05&&y>chest-shoulder*.18&&y<chest+shoulder*1.12)special='cross';
+        }
       }
     }
-    if(!special){this.stable('',now);if(sprawl.effect==='cross'){sprawl.selectEffect('none');sprawl.notice('Let winter take root','Cross forearms to grow window frost');}return false;}
-    if(!this.stable(special,now)||now-this.since<BODY_CONFIG.postureHoldMs){this.note('Cross detected · hold still');return true;} // 等待稳定期间不误触原来的双食指连接。
+    if(!special){this.stable('',now);if(sprawl.effect==='cross'){sprawl.selectEffect('none');sprawl.notice('Let winter take root','Cross one forearm upright and the other sideways');}return false;}
+    if(!this.stable(special,now)||now-this.since<BODY_CONFIG.postureHoldMs){this.note('One arm up, one across · hold still');return true;} // 等待稳定期间不误触原来的双食指连接。
     this.lastSpecial=now;
     if(this.latched!==special||sprawl.effect!==special){
       this.latched=special;sprawl.selectEffect(special,true);
@@ -1292,7 +1297,7 @@ class BodyInteractions {
     }
     sprawl.inputSource='body';sprawl.drive=.9;sprawl.paused=false;
     this.note('Crossed arms · window frost');
-    sprawl.notice('Window frost','Hold crossed arms to grow frost from the edges');
+    sprawl.notice('Window frost','Hold one forearm up and one across to grow frost');
     return true;
   }
 }
