@@ -862,17 +862,49 @@ class SprawlScene {
       }
       // Smaller background icicles make a continuous frozen roof.
       for(let i=0;i<count*2;i++)f.icicles.unshift({x:(i+.4)*step*.5,width:step*(.28+rand()*.25),length:h*(.06+rand()*.19)});
-      // Flat 2D silhouettes: one solid color, no lighting, facets or reflections.
-      g.fillStyle='#d8edf4';g.beginPath();
-      for(const ice of f.icicles){
-        const x=ice.x,r=ice.width/2,L=ice.length,bend=(rand()-.5)*r*.22;
-        g.moveTo(x-r,-8);
-        g.lineTo(x-r*.52,L*.16);g.lineTo(x-r*.29,L*.40);
-        g.lineTo(x+bend,L);
-        g.lineTo(x+r*.27,L*.39);g.lineTo(x+r*.54,L*.15);
-        g.lineTo(x+r,-8);g.closePath();
+      const frost=g.createLinearGradient(0,0,0,h*.17);
+      frost.addColorStop(0,'rgba(196,231,255,.84)');
+      frost.addColorStop(.25,'rgba(118,178,222,.33)');
+      frost.addColorStop(1,'rgba(91,141,196,0)');
+      g.fillStyle=frost;g.fillRect(0,0,w,h*.17);
+
+      for(const [i,ice] of f.icicles.entries()){
+        const x=ice.x,r=ice.width/2,L=ice.length,bend=(rand()-.5)*r*.55;
+        const foreground=i>=count*2;
+        g.save();g.translate(x,0);g.globalAlpha=foreground?.95:.48;
+        const outline=new Path2D();
+        outline.moveTo(-r,-8);outline.lineTo(-r*.76,L*.11);
+        outline.lineTo(-r*.46,L*.28);outline.lineTo(-r*.21,L*.58);
+        outline.lineTo(bend,L);outline.lineTo(r*.23,L*.54);
+        outline.lineTo(r*.61,L*.19);outline.lineTo(r,-8);outline.closePath();
+
+        const tint=g.createLinearGradient(-r,-L*.06,r,L*.32);
+        tint.addColorStop(0,'#ebfaff');tint.addColorStop(.28,'#8ec8ec');
+        tint.addColorStop(.56,'#315f88');tint.addColorStop(.82,'#68a1ce');
+        tint.addColorStop(1,'#d7f6ff');
+        g.fillStyle=tint;g.fill(outline);
+        g.save();g.clip(outline);
+        g.fillStyle='rgba(239,253,255,.27)';
+        g.beginPath();g.moveTo(-r*.43,0);g.lineTo(r*.14,0);
+        g.lineTo(r*.045,L*.31);g.lineTo(bend,L);
+        g.lineTo(-r*.29,L*.42);g.closePath();g.fill();
+
+        g.lineWidth=.85;g.strokeStyle='rgba(225,250,255,.61)';
+        g.beginPath();g.moveTo(-r*.38,0);g.lineTo(-r*.25,L*.26);
+        g.lineTo(-r*.12,L*.53);g.lineTo(bend,L);g.stroke();
+        for(let j=0;j<(foreground?11:4);j++){
+          const y=L*(.035+rand()*.71),mid=(y/L)*bend+(rand()-.5)*r*.55;
+          const branch=r*(1-y/L)*(.3+rand()*.41);
+          g.strokeStyle=j%3===0?'rgba(245,254,255,.66)':'rgba(167,223,255,.34)';
+          g.beginPath();g.moveTo(mid,y);g.lineTo(mid-branch,y-branch*.54);
+          g.moveTo(mid,y);g.lineTo(mid+branch*.68,y-branch*.67);g.stroke();
+          g.fillStyle='rgba(239,251,255,.72)';
+          g.beginPath();g.arc(mid,y,.4+rand()*1.25,0,TAU);g.fill();
+        }
+        g.restore();
+        g.strokeStyle='rgba(211,244,255,.60)';g.lineWidth=foreground?1.05:.65;
+        g.stroke(outline);g.restore();
       }
-      g.fill();g.fillRect(0,0,w,7);
     }
     const growth=clamp(f.progress/4.5,0,1);if(growth<=0)return;
     // Vertical scaling animates lengthening from the page's top edge.
