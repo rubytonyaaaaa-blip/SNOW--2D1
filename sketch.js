@@ -1205,9 +1205,57 @@ class BodyInteractions {
       }
     }
   }
+  frostHandPose(hands,posePoints,aspect){
+    if(hands.length!==2||![11,12,13,14].every(i=>this.point(posePoints,i)))return false;
+    const fingers=hands.map(hand=>{
+      const pose=handPose(hand),[base,tip]=[hand.points[5],hand.points[8]];
+      if(!pose.extended[0]||pose.extended.slice(1).some(Boolean))return null;
+      return {base,wrist:hand.points[0],dx:(tip.x-base.x)*(hand.aspect||4/3),dy:tip.y-base.y};
+    });
+    if(fingers.some(finger=>!finger))return false;
+    const up=fingers.find(finger=>-finger.dy>.045&&Math.abs(finger.dx)<-finger.dy*.75);
+    if(!up)return false;
+    const across=fingers.find(finger=>finger!==up);
+    const separation=across.base.x-up.base.x,drop=across.base.y-up.base.y;
+    if(!(Math.abs(across.dx)>.045&&Math.abs(across.dy)<Math.abs(across.dx)*.60&&
+        across.dx*separation>0&&Math.abs(separation)>.06&&Math.abs(separation)<.55&&drop>.035&&drop<.48))return false;
+
+    const [left,right]=[posePoints[15],posePoints[16]];
+    if(!left||!right||![left.x,left.y,right.x,right.y].every(Number.isFinite))return false;
+    const distance=(a,b)=>Math.hypot((a.x-b.x)*aspect,a.y-b.y);
+    const direct=distance(up.wrist,left)+distance(across.wrist,right);
+    const reverse=distance(up.wrist,right)+distance(across.wrist,left);
+    const width=distance(posePoints[11],posePoints[12]);
+    if(Math.min(direct,reverse)>width*.7)return false;
+    const [upElbow,acrossElbow]=direct<=reverse?[posePoints[13],posePoints[14]]:[posePoints[14],posePoints[13]];
+    const a={x:(up.wrist.x-upElbow.x)*aspect,y:up.wrist.y-upElbow.y};
+    const b={x:(across.wrist.x-acrossElbow.x)*aspect,y:across.wrist.y-acrossElbow.y};
+    if(-a.y<width*.16||Math.abs(a.x)>-a.y*1.1||Math.abs(b.x)<width*.20||Math.abs(b.y)>Math.abs(b.x)*.9)return false;
+    const dx=(acrossElbow.x-upElbow.x)*aspect,dy=acrossElbow.y-upElbow.y;
+    const det=a.x*b.y-a.y*b.x;
+    const t=(dx*b.y-dy*b.x)/det,q=(dx*a.y-dy*a.x)/det;
+    return t>0&&t<1.08&&q>0&&q<1.08;
+  }
+  holdWindowFrost(now,seenAt){
+    this.crossSeen=seenAt;
+    if(!this.stable('cross',now)||now-this.since<420){
+      this.note('Pose detected · hold still');return true;
+    }
+    this.lastSpecial=now;
+    if(sprawl.effect!=='cross'){
+      this.latched='cross';sprawl.selectEffect('cross',true);sprawl.windowFrost=0;
+    }
+    sprawl.inputSource='body';sprawl.drive=.9;sprawl.paused=false;
+    this.note('Crossed arms · window frost');
+    sprawl.notice('Window frost','Hold one forearm up and one across to grow frost');
+    return true;
+  }
   process(hands,now){
     if(!this.enabled)return false;
     const s=controller.state,p=this.pose;
+    if(s.scene==='sprawl'&&cameraState==='ready'&&p&&now-this.lastGood<350&&now-lastResult<240&&this.frostHandPose(hands,p,(video.videoWidth||640)/(video.videoHeight||480))){
+      return this.holdWindowFrost(now,Math.min(lastResult,this.lastGood));
+    }
     if(cameraState!=='ready'||!p||now-this.lastGood>500){
       this.haloReleaseSince=null;
       if(s.scene==='bloom'&&this.haloHeld&&cameraState==='ready'&&now-this.haloLastMatch<2200)return true;
@@ -1298,19 +1346,7 @@ class BodyInteractions {
       this.note(armsVisible?'One forearm upright, one across your chest':'Step back · show both elbows and wrists');
       return false;
     }
-    this.crossSeen=this.lastGood;
-    if(!this.stable(special,now)||now-this.since<420){
-      this.note('Pose detected · hold still');return true;
-    }
-    this.lastSpecial=now;
-    if(this.latched!==special||sprawl.effect!==special){
-      this.latched=special;sprawl.selectEffect(special,true);
-      sprawl.windowFrost=0;
-    }
-    sprawl.inputSource='body';sprawl.drive=.9;sprawl.paused=false;
-    this.note('Crossed arms · window frost');
-    sprawl.notice('Window frost','Hold one forearm up and one across to grow frost');
-    return true;
+    return this.holdWindowFrost(now,this.lastGood);
   }
 }
 const bodyInteractions=new BodyInteractions();
