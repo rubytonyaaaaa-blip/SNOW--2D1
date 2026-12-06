@@ -1092,7 +1092,7 @@ class BodyInteractions {
     this.samples=[];this.baseline=null;this.raised=false;this.shrugAt=-Infinity;
     this.shrugCandidate=null;this.shrugNeutral=null;this.haloHeld=false;this.haloLastMatch=-Infinity;this.haloReleaseSince=null;this.halo=0;this.lastHaloDraw=0;this.shrugLevel=0;
     this.candidate='';this.since=0;this.latched='';this.lastSpecial=-Infinity;
-    this.wind=0;this.neutralLean=0;this.scene=null;this.pose=null;this.lastGood=-Infinity;
+    this.wind=0;this.neutralLean=0;this.crossSeen=-Infinity;this.scene=null;this.pose=null;this.lastGood=-Infinity;
     this.lastPoseAt=-Infinity;this.lastPoseVideo=-1;this.poseErrors=0;
     controller.state.bodyWind=0;controller.state.bodySnowPulse=0;
   }
@@ -1153,7 +1153,7 @@ class BodyInteractions {
   }
   tick(now){
     const s=controller.state;
-    if(this.scene!==s.scene){this.scene=s.scene;this.haloHeld=false;this.haloLastMatch=-Infinity;this.haloReleaseSince=null;this.candidate='';this.latched='';this.raised=false;this.lastSpecial=-Infinity;this.wind=0;s.bodyWind=0;s.bodySnowPulse=0;}
+    if(this.scene!==s.scene){this.scene=s.scene;this.crossSeen=-Infinity;this.haloHeld=false;this.haloLastMatch=-Infinity;this.haloReleaseSince=null;this.candidate='';this.latched='';this.raised=false;this.lastSpecial=-Infinity;this.wind=0;s.bodyWind=0;s.bodySnowPulse=0;}
     if(!this.enabled||cameraState!=='ready'||document.hidden)return;
     if(!this.task){void this.load();return;}
     if(now-this.lastPoseAt<BODY_CONFIG.poseInterval||video.readyState<2||this.lastPoseVideo===video.currentTime)return;
@@ -1206,7 +1206,6 @@ class BodyInteractions {
     }
   }
   process(hands,now){
-    if(controller.state.scene==='sprawl'&&cameraState==='ready'&&now-lastResult<250&&twoIndicesDown(hands)){this.stable('',now);return false;}
     if(!this.enabled)return false;
     const s=controller.state,p=this.pose;
     if(cameraState!=='ready'||!p||now-this.lastGood>500){
@@ -1268,28 +1267,41 @@ class BodyInteractions {
     let special='';
     // 冰球的双握拳爆破仍然优先。
     if(sprawl.effect==='orb'&&hands.length===2&&hands.every(h=>handPose(h).gesture==='Closed_Fist'))return false;
-    if([13,14,15,16].every(i=>Number.isFinite(p[i]?.x)&&Number.isFinite(p[i]?.y)&&(p[i].visibility??1)>.23)){
+    const armsVisible=[13,14,15,16].every(i=>Number.isFinite(p[i]?.x)&&Number.isFinite(p[i]?.y)&&(p[i].visibility??1)>(i<15?.12:.20));
+    if(armsVisible){
       const arms=[[p[13],p[15]],[p[14],p[16]]].map(([elbow,wrist])=>({
         elbow:{x:elbow.x*aspect,y:elbow.y},
         wrist:{x:wrist.x*aspect,y:wrist.y},
         dx:(wrist.x-elbow.x)*aspect,dy:wrist.y-elbow.y
       }));
-      const vertical=arms.find(arm=>-arm.dy>shoulder*.22&&Math.abs(arm.dx)<-arm.dy*.85);
+      const vertical=arms.find(arm=>-arm.dy>shoulder*.17&&Math.abs(arm.dx)<-arm.dy*1.05);
       if(vertical){
         const horizontal=arms.find(arm=>arm!==vertical);
-        if(Math.abs(horizontal.dx)>shoulder*.27&&Math.abs(horizontal.dy)<Math.abs(horizontal.dx)*.65){
+        if(Math.abs(horizontal.dx)>shoulder*.21&&Math.abs(horizontal.dy)<Math.abs(horizontal.dx)*.90){
           const dx=horizontal.elbow.x-vertical.elbow.x,dy=horizontal.elbow.y-vertical.elbow.y;
           const det=vertical.dx*horizontal.dy-vertical.dy*horizontal.dx;
           const t=(dx*horizontal.dy-dy*horizontal.dx)/det;
           const q=(dx*vertical.dy-dy*vertical.dx)/det;
           const y=vertical.elbow.y+t*vertical.dy;
           const chest=(p[11].y+p[12].y)/2;
-          if(t>=.04&&t<=1.05&&q>=.04&&q<=1.05&&y>chest-shoulder*.18&&y<chest+shoulder*1.12)special='cross';
+          if(t>=-.10&&t<=1.18&&q>=-.10&&q<=1.18&&y>chest-shoulder*.37&&y<chest+shoulder*1.42)special='cross';
         }
       }
     }
-    if(!special){this.stable('',now);if(sprawl.effect==='cross'){sprawl.selectEffect('none');sprawl.notice('Let winter take root','Cross one forearm upright and the other sideways');}return false;}
-    if(!this.stable(special,now)||now-this.since<BODY_CONFIG.postureHoldMs){this.note('One arm up, one across · hold still');return true;} // 等待稳定期间不误触原来的双食指连接。
+    if(!special){
+      if(now-this.crossSeen<260)return true;
+      this.stable('',now);
+      if(sprawl.effect==='cross'){
+        sprawl.selectEffect('none');
+        sprawl.notice('Let winter take root','Cross one forearm upright and the other sideways');
+      }
+      this.note(armsVisible?'One forearm upright, one across your chest':'Step back · show both elbows and wrists');
+      return false;
+    }
+    this.crossSeen=this.lastGood;
+    if(!this.stable(special,now)||now-this.since<420){
+      this.note('Pose detected · hold still');return true;
+    }
     this.lastSpecial=now;
     if(this.latched!==special||sprawl.effect!==special){
       this.latched=special;sprawl.selectEffect(special,true);
@@ -1312,7 +1324,7 @@ const bodyInteractions=new BodyInteractions();
   label.style.cssText='display:block;width:100%;line-height:1.5';panel.append(label);cameraButton.insertAdjacentElement('afterend',panel);bodyInteractions.label=label;
   toggle.addEventListener('click',()=>{bodyInteractions.enabled=!bodyInteractions.enabled;bodyInteractions.stop();toggle.textContent=bodyInteractions.enabled?'Body on':'Body off';toggle.setAttribute('aria-pressed',String(bodyInteractions.enabled));});
   calibrate.addEventListener('click',()=>{bodyInteractions.reset();bodyInteractions.failed=false;bodyInteractions.note('Relax shoulders · keep head and shoulders visible');});
-  const guide=document.createElement('p');guide.style.cssText='font:14px/1.8 system-ui;max-width:50ch';guide.textContent='BODY MOVEMENT — Bloom: open arms to scatter, bring arms in to gather; bend both elbows, hold both forearms upright beside your shoulders for one second to reveal a snowflake halo; lower or spread your arms before repeating. Body tracking only; relaxed fingers also work. Snowfall: lean gently left or right for stronger directional wind. Sprawl: point both index fingers down to grow icicles (hand tracking only, Body may be off); cross forearms at chest height for crossed crystals. Fingers may stay relaxed. Keep head, shoulders and elbows visible. Relax shoulders during calibration.';
+  const guide=document.createElement('p');guide.style.cssText='font:14px/1.8 system-ui;max-width:50ch';guide.textContent='BODY MOVEMENT — Bloom: open arms to scatter, bring arms in to gather; rest each hand on its own shoulder briefly to reveal a snowflake halo; lower or spread your arms before repeating. Body tracking only; relaxed fingers also work. Snowfall: lean gently left or right for stronger directional wind. Sprawl: point both index fingers down to grow icicles (hand tracking only, Body may be off); cross one upright forearm with one horizontal forearm at chest height to grow window frost. Fingers may stay relaxed. Keep head, shoulders and elbows visible. Relax shoulders during calibration.';
   dialog.append(guide);
 }
 // BODY_INTERACTION_END
