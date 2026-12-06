@@ -167,7 +167,7 @@ class SnowController {
     const valid=input.filter(h=>h.points?.length===21&&h.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
     if(valid.length)this.lastHandTime=now;
     if(this.navigation(valid,now))return;
-    if(bodyInteractions.process(valid,now))return;
+    if(this.state.scene==='bloom'?bodyInteractions.bloomBodyActive:bodyInteractions.process(valid,now))return;
     if(this.state.scene==='sprawl'){sprawl.process(valid,now);return;}
     const hands = input.filter(h => h.points?.length === 21 && h.points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
     if (!hands.length) { this.tick(now); return; }
@@ -902,7 +902,52 @@ class SprawlScene {
     // Vertical scaling animates lengthening from the page's top edge.
     c.save();c.globalAlpha=.78*Math.min(1,growth*3);c.drawImage(f.cache,0,0,w,h*(1-Math.pow(1-growth,1.5)));c.restore();
   }
+  drawWindowFrost(dt){
+    if(this.drive>0&&!this.paused)this.windowFrost=Math.min(1,this.windowFrost+dt*.45);
+    const {w,h}=this.dimensions(),c=this.ctx,unit=Math.min(w,h);
+    const backdrop=c.createLinearGradient(0,0,w,h);
+    backdrop.addColorStop(0,'#12465f');backdrop.addColorStop(.55,'#12627b');backdrop.addColorStop(1,'#0a405b');
+    c.fillStyle=backdrop;c.fillRect(0,0,w,h);
+
+    let seed=730127;
+    const rand=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
+    c.save();c.lineCap='round';
+    for(let side=0;side<4;side++){
+      const horizontal=side<2,span=horizontal?w:h;
+      const count=Math.max(17,Math.round(span/25));
+      const inward=[Math.PI/2,-Math.PI/2,0,Math.PI][side];
+      for(let i=0;i<count;i++){
+        const along=(i+rand()*.9)*span/count,offset=unit*(rand()*.08-.025);
+        const x=horizontal?along:side===2?offset:w-offset;
+        const y=horizontal?side===0?offset:h-offset:along;
+        const heading=inward+(rand()-.5)*1.95,length=unit*(.045+rand()*.23);
+        const fade=.17+rand()*.68,delay=rand()*.46;
+        const growth=clamp((this.windowFrost-delay)/(1-delay),0,1);
+        c.save();c.translate(x,y);c.rotate(heading);
+        c.strokeStyle='rgba(231,250,255,'+fade+')';c.lineWidth=.65+fade*1.1;
+        c.beginPath();c.moveTo(0,0);c.lineTo(length*growth,0);c.stroke();
+        c.lineWidth=.45+fade*.42;c.beginPath();
+        for(let j=1;j<=14;j++){
+          const fraction=j/15;
+          for(const sign of [-1,1]){
+            const needle=length*(1-fraction)*(.17+rand()*.31);
+            const reach=clamp((growth-fraction)*4,0,1);
+            if(reach<=0)continue;
+            const at=length*fraction,tipX=at+needle*reach*.5,tipY=sign*needle*reach*.87;
+            c.moveTo(at,0);c.lineTo(tipX,tipY);
+            for(let k=1;k<4;k++){
+              const t=k/4,baseX=mix(at,tipX,t),baseY=tipY*t;
+              c.moveTo(baseX,baseY);c.lineTo(baseX+needle*reach*.13,baseY+sign*needle*reach*.09);
+            }
+          }
+        }
+        c.stroke();c.restore();
+      }
+    }
+    c.restore();
+  }
   draw(dt,now){if(!this.paused)this.time+=dt;
+    if(this.effect==='cross'){this.drawWindowFrost(dt);return;}
     this.advance(dt);this.drawIcicles(dt);const c=this.ctx,{w,h,cx,cy}=this.dimensions();
     // Fixed world centre and preserved segments prevent old crystals drifting away.
     c.save();c.translate(cx,cy);c.scale(this.zoom,this.zoom);c.translate(-this.center.x,-this.center.y);
@@ -979,7 +1024,7 @@ function drawHands(){const w=video.videoWidth||640,h=video.videoHeight||480;if(o
 function infer(now){if(cameraState!=='ready'||!recognizer)return;if(video.readyState<2||video.currentTime===lastVideoTime){if(now-lastResult>600){hands=[];drawHands();$('#handCount').textContent='0 HANDS';status('Waiting for camera…');}return;}if(now-lastInference<(bodyInteractions.task?90:45))return;lastInference=now;lastVideoTime=video.currentTime;
  try{const result=recognizer.recognizeForVideo(video,now);inferenceErrors=0;lastResult=now;const sides=result.handedness||result.handednesses||[];hands=(result.landmarks||[]).map((lm,i)=>({points:lm.map(p=>({x:1-p.x,y:p.y,z:p.z})),gesture:result.gestures?.[i]?.[0]?.categoryName||'None',score:result.gestures?.[i]?.[0]?.score||0,aspect:(video.videoWidth||640)/(video.videoHeight||480),side:sides[i]?.[0]?.categoryName||String(i)}));controller.process(hands,now);drawHands();$('#handCount').textContent=hands.length+' HAND'+(hands.length===1?'':'S');status(hands.length?hands.map(h=>(h.side==='Left'?'Left':h.side==='Right'?'Right':'Hand')+' · '+(controller.pinch?'Pinch':GESTURES[h.gesture]||'Moving')).join(' / '):'Show your whole hand');}
  catch(error){inferenceErrors++;if(inferenceErrors>=3){stopCamera('Tracking stopped. Try again.');toast('Tracking paused. Use the controls.');}console.warn('Snow Bloom inference:',error);}}
-function loop(now){const dt=Math.min(.05,Math.max(0,(now-lastFrame)/1000));lastFrame=now;if(!document.hidden){bodyInteractions.tick(now);infer(now);controller.tick(now);artwork.draw(dt,bodyInteractions.updateHalo(now,dt));bodyInteractions.drawHalo(now);if(controller.state.scene==='sprawl')sprawl.draw(dt,now);}requestAnimationFrame(loop);}requestAnimationFrame(loop);
+function loop(now){const dt=Math.min(.05,Math.max(0,(now-lastFrame)/1000));lastFrame=now;if(!document.hidden){bodyInteractions.tick(now);if(controller.state.scene==='bloom')bodyInteractions.bloomBodyActive=bodyInteractions.process(hands,now);infer(now);controller.tick(now);artwork.draw(dt,bodyInteractions.updateHalo(now,dt));bodyInteractions.drawHalo(now);if(controller.state.scene==='sprawl')sprawl.draw(dt,now);}requestAnimationFrame(loop);}requestAnimationFrame(loop);
 cameraButton.addEventListener('click',startCamera);$('#toggleCamera').addEventListener('click',()=>{const collapsed=$('#cameraBox').classList.toggle('collapsed');$('#toggleCamera').textContent=collapsed?'+':'−';$('#toggleCamera').setAttribute('aria-expanded',String(!collapsed));});
 $$('[data-scene]').forEach(b=>b.addEventListener('click',()=>controller.switchScene(b.dataset.scene)));
 function manualAction(name){if(controller.state.scene==='sprawl'){sprawl.inputSource='manual';if(name==='grow'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive?0:.8;if(sprawl.drive)sprawl.paused=false;sprawl.notice(sprawl.drive?'Branches unfolding':'Growth resting','Show V, then give a thumbs-up to grow');}if(name==='orb')sprawl.spawnOrb();if(name==='shatter')sprawl.shatterOrb();if(name==='connect')sprawl.connect();if(name==='turn'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive||.8;sprawl.turn=sprawl.turn>0?-.9:.9;sprawl.notice(sprawl.turn>0?'Turning clockwise':'Turning counterclockwise','Click Turn again to reverse');}if(name==='pause')sprawl.toggle();if(name==='view'){sprawl.zoom=sprawl.zoom>.7?.5:1;sprawl.notice('A wider winter',Math.round(sprawl.zoom*100)+'% view');}return;}if(name==='pinch'){const slider=$('#sizeSlider');slider.focus();controller.action('scale',{value:controller.state.scale>=1.4?.7:controller.state.scale+.25});toast('Drag Size or press + / -');return;}controller.action(name);if(name==='Pointing_Up'){for(let i=1;i<=18;i++)artwork.trail(.39+i*.018,.48+Math.sin(i*.3)*.045,{x:.39+(i-1)*.018,y:.48+Math.sin((i-1)*.3)*.045});}const b=$$('[data-action]').find(b=>b.dataset.action===name);if(b){$$('[data-action]').forEach(x=>x.classList.remove('is-active'));b.classList.add('is-active');clearTimeout(activeTimer);activeTimer=setTimeout(()=>b.classList.remove('is-active'),700);}}
@@ -1006,9 +1051,9 @@ function bodyHandsOnShoulders(p,aspect){
   return [[11,13,15,19],[12,14,16,20]].every(([s,e,w,f])=>{
     const shoulder=p[s],elbow=p[e],wrist=p[w];
     const distanceToShoulder=point=>Math.hypot((point.x-shoulder.x)*aspect,point.y-shoulder.y);
-    const handNear=visible(f)?distanceToShoulder(p[f])<width*.23:distanceToShoulder(wrist)<width*.29;
+    const handNear=distanceToShoulder(wrist)<width*.34||(visible(f)&&distanceToShoulder(p[f])<width*.30);
     return handNear&&distanceToShoulder(wrist)<width*.47&&
-      elbow.y>shoulder.y+width*.16&&elbow.y>wrist.y+width*.18;
+      elbow.y>shoulder.y+width*.11&&elbow.y>wrist.y+width*.12;
   });
 }
 function bodyLean(p,aspect){
@@ -1155,7 +1200,7 @@ class BodyInteractions {
     const aspect=(video.videoWidth||640)/(video.videoHeight||480);
     const shoulder=Math.max(.08,Math.abs(p[11].x-p[12].x)*aspect);
     if(s.scene==='bloom'){
-      if(![13,14,15,16].every(i=>this.point(p,i)))return false;
+      if(![13,14,15,16].every(i=>this.point(p,i))){this.stable('',now);this.note('Show both shoulders, elbows and hands');return false;}
       if(bodyHandsOnShoulders(p,aspect)){
         if(this.stable('halo',now)&&now-this.since>=BODY_CONFIG.postureHoldMs){
           if(this.latched!=='halo')this.note('Hands on shoulders · snow halo');
@@ -1189,7 +1234,7 @@ class BodyInteractions {
       return false;
     }
     if(s.scene!=='sprawl')return false;
-    let special='',crossOrigin=null,crossDirections=null;
+    let special='';
     // 冰球的双握拳爆破仍然优先。
     if(sprawl.effect==='orb'&&hands.length===2&&hands.every(h=>handPose(h).gesture==='Closed_Fist'))return false;
     if([13,14,15,16].every(i=>this.point(p,i))){
@@ -1206,29 +1251,18 @@ class BodyInteractions {
       const angle=Math.abs(denominator)*aspect/Math.max(.001,Math.hypot(u.x*aspect,u.y)*Math.hypot(v.x*aspect,v.y));
       if(aboveWaist&&((intersection&&angle>.28)||swapped||(close&&u.x*v.x<0&&angle>.4))){
         special='cross';
-        crossOrigin=intersection?{x:A.x+u.x*t,y:A.y+u.y*t}:{x:(B.x+D.x)/2,y:(B.y+D.y)/2};
-        crossDirections=[Math.atan2(u.y,u.x*aspect),Math.atan2(v.y,v.x*aspect)];
       }
     }
     if(!special){this.stable('',now);if(sprawl.inputSource==='body')sprawl.drive=0;return false;}
     if(!this.stable(special,now))return true; // 等待稳定期间不误触原来的双食指连接。
     this.lastSpecial=now;
     if(this.latched!==special||sprawl.effect!==special){
-      this.latched=special;sprawl.selectEffect(special,true);sprawl.active=++sprawl.group;
-      const origins=[crossOrigin];
-      for(const origin of origins){
-        const q=sprawl.world(origin);
-        for(let i=0;i<6;i++){const a=i*TAU/6-Math.PI/2;sprawl.add(q,{x:q.x+Math.cos(a)*18,y:q.y+Math.sin(a)*18},0);}
-      }
-      const directions=crossDirections;
-      directions.forEach((a,i)=>{
-        const q=sprawl.world(origins[0]);
-        for(const offset of [-.16,0,.16])sprawl.tips.push({x:q.x,y:q.y,a:a+offset,age:0,group:sprawl.active,depth:0});
-      });
+      this.latched=special;sprawl.selectEffect(special,true);
+      sprawl.windowFrost=0;
     }
-    sprawl.inputSource='body';sprawl.drive=.9;sprawl.turn=0;sprawl.paused=false;
-    this.note('Crossed crystals · arms recognised');
-    sprawl.notice('Crystals, intertwined','Hold to grow · Change gesture to switch');
+    sprawl.inputSource='body';sprawl.drive=.9;sprawl.paused=false;
+    this.note('Crossed arms · window frost');
+    sprawl.notice('Window frost','Hold crossed arms to grow frost from the edges');
     return true;
   }
 }
