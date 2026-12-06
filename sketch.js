@@ -465,7 +465,7 @@ class SnowArtwork {
     for(let i=0;i<6;i++) {const a=i*TAU/6,cs=Math.cos(a),sn=Math.sin(a);c.moveTo(0,0);c.lineTo(cs*r,sn*r);if(r>3)for(const f of (type===2?[.4,.62,.83]:[.47,.72]))for(const s of [-1,1]){c.moveTo(cs*r*f,sn*r*f);c.lineTo(cs*r*f+Math.cos(a+s*1.02)*r*.24,sn*r*f+Math.sin(a+s*1.02)*r*.24);}}
     if(type===1){for(let i=0;i<6;i++){const a=i*TAU/6;c.moveTo(Math.cos(a)*r*.45,Math.sin(a)*r*.45);c.lineTo(Math.cos(a+TAU/6)*r*.45,Math.sin(a+TAU/6)*r*.45);}}c.stroke();c.restore();
   }
-  draw(dt) {
+  draw(dt,haloOpacity=0) {
     dt=clamp(dt,0,.05);const c=this.ctx,w=this.w,h=this.h;
     if(this.previousScene!==this.state.scene){
       if(this.state.scene==='snowfall'){this.storm=0;this.vortex=0;}
@@ -492,7 +492,7 @@ class SnowArtwork {
     // Quiet depth particles stay present in both scenes.
     for(const p of this.dust) {const x=p.x*w+Math.sin(t*.14+p.p)*7,y=(p.y*h+t*(1+p.z*3))%h;c.fillStyle=`rgba(189,222,236,${.1+p.z*.25})`;c.beginPath();c.arc(x,y,.4+p.z,0,TAU);c.fill();}
     this.fieldBlend=mix(this.fieldBlend,this.state.field&&this.state.scene==='bloom'?1:0,ease);
-    const bloomAlpha=this.state.scene==='sprawl'?0:1-this.sceneMix;
+    const bloomAlpha=this.state.scene==='sprawl'?0:(1-this.sceneMix)*(1-haloOpacity);
     if(bloomAlpha>.005) {
       const R=this.R*this.scale,rot=this.reducedMotion?0:Math.sin(t*.07)*.045;
       c.save();c.translate(this.cx,this.cy);c.rotate(rot);
@@ -629,7 +629,7 @@ class SnowArtwork {
 // 3. Sprawl: bounded world-space crystal growth, isolated gesture routing.
 class SprawlScene {
   constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d');this.segments=[];this.archives=[];this.tips=[];this.links=[];this.crystals=[];this.orbs=[];this.shards=[];this.burst=null;this.effect='none';this.fistSince=null;this.shatterOpenSince=null;this.shatterArmed=false;this.okSince=null;this.okLatched=false;this.okRelease=null;this.zoom=1;this.center={x:0,y:0};this.paused=false;this.drive=0;this.active=0;this.group=0;this.lastSeen=-Infinity;this.contact=false;this.dualSince=null;this.dualFired=false;this.linkSince=null;this.linkFired=false;this.zoomStart=null;this.time=0;this.acc=0;this.turn=0;this.wrist=null;this.notice=()=>{};}
-  resetInput(){this.downSince=null;this.drive=0;this.contact=false;this.dualSince=null;this.dualFired=false;this.linkSince=null;this.linkFired=false;this.zoomStart=null;this.wrist=null;this.turn=0;this.growArmed=false;this.pinchSince=null;this.okSince=null;this.okLatched=false;this.okRelease=null;this.fistSince=null;this.shatterOpenSince=null;this.shatterArmed=false;}
+  resetInput(){this.downSince=null;this.drive=0;this.contact=false;this.dualSince=null;this.dualFired=false;this.linkSince=null;this.linkFired=false;this.zoomStart=null;this.wrist=null;this.turn=0;this.growArmed=false;this.victorySince=null;this.okSince=null;this.okLatched=false;this.okRelease=null;this.fistSince=null;this.shatterOpenSince=null;this.shatterArmed=false;}
   selectEffect(effect,force=false){
     if(!force&&this.effect===effect)return;
     this.effect=effect;this.icicleCover=null;this.segments=[];this.archives=[];this.tips=[];this.links=[];this.orbs=[];this.shards=[];this.burst=null;
@@ -645,7 +645,7 @@ class SprawlScene {
     // Reserve downward pointing before the ordinary two-finger connection route.
     if(twoIndicesDown(hands)){
       if(this.downSince==null)this.downSince=now;
-      this.linkSince=null;this.linkFired=false;this.zoomStart=null;this.pinchSince=null;this.okSince=null;this.fistSince=null;
+      this.linkSince=null;this.linkFired=false;this.zoomStart=null;this.victorySince=null;this.okSince=null;this.fistSince=null;
       if(now-this.downSince>=280){
         if(this.effect!=='icicles'||!this.icicleCover){this.selectEffect('icicles',true);this.active=++this.group;this.startIcicles();}
         this.tips=[];this.drive=.9;this.turn=0;this.paused=false;
@@ -654,16 +654,16 @@ class SprawlScene {
       return;
     }
     this.downSince=null;
-    // A missed video frame must not erase the seed or an ongoing pinch.
-    if(!hands.length){this.fistSince=null;this.wrist=null;this.turn*=.8;this.pinchSince=null;this.okSince=null;if(this.okRelease===null)this.okRelease=now;if(now-this.okRelease>500)this.okLatched=false;return;}
+    // A missed video frame must not erase the seed or a planted crystal.
+    if(!hands.length){this.fistSince=null;this.wrist=null;this.turn*=.8;this.victorySince=null;this.okSince=null;if(this.okRelease===null)this.okRelease=now;if(now-this.okRelease>500)this.okLatched=false;return;}
     this.lastSeen=now;const poses=hands.map(handPose);
     if(hands.length===2&&this.effect==='orb'&&this.orbs.length&&poses.every(p=>p.gesture==='Closed_Fist')){
       if(this.fistSince===null)this.fistSince=now;
       if(now-this.fistSince>=450)this.shatterOrb();
-      this.pinchSince=null;return;
+      this.victorySince=null;return;
     }
     this.fistSince=null;
-    if(hands.length===2){this.wrist=null;this.turn=0;this.pinchSince=null;this.okSince=null;
+    if(hands.length===2){this.wrist=null;this.turn=0;this.victorySince=null;this.okSince=null;
       this.dualSince=null;this.dualFired=false;
       const pointing=poses.every(p=>p.gesture==='Pointing_Up'||(p.extended[0]&&p.extended.slice(1).filter(Boolean).length<=1));
       if(pointing){this.zoomStart=null;if(this.linkSince===null)this.linkSince=now;if(now-this.linkSince>=180&&!this.linkFired){this.connect(hands[0].points[8],hands[1].points[8]);this.linkFired=true;}return;}
@@ -679,30 +679,34 @@ class SprawlScene {
       if(!orb.anchor)orb.anchor={x:p[9].x,y:p[9].y};
       orb.target=this.world({x:clamp(.5+p[9].x-orb.anchor.x,.12,.88),y:clamp(.5+p[9].y-orb.anchor.y,.14,.86)});
     }
-    // OK is contact plus three extended fingers; reserve it before ordinary pinch.
+    // OK is contact plus three extended fingers; keep it separate from the V sign.
     const ok=ratio<.42&&poses[0].extended.slice(1).every(Boolean);
-    if(ok){this.pinchSince=null;this.okRelease=null;if(this.okSince===null)this.okSince=now;
+    if(ok){this.victorySince=null;this.okRelease=null;if(this.okSince===null)this.okSince=now;
       if(now-this.okSince>=550&&!this.okLatched){this.spawnOrb();this.orbs[0].anchor={x:p[9].x,y:p[9].y};this.okLatched=true;}return;}
     this.okSince=null;
-    if(this.okLatched){if(ratio<.55)return;if(this.okRelease===null)this.okRelease=now;if(now-this.okRelease<350)return;this.okLatched=false;this.okRelease=null;this.contact=false;}
-    // Thumb/index landmarks own ordinary pinch; tracking loss never erases growth.
-    const aspect=h.aspect||4/3,reach=Math.hypot((p[8].x-p[0].x)*aspect,p[8].y-p[0].y)/Math.max(.025,Math.hypot((p[9].x-p[0].x)*aspect,p[9].y-p[0].y));
-    if(poses[0].gesture!=='Closed_Fist'&&ratio<.36&&reach>.85&&poses[0].extended.slice(1).filter(Boolean).length<2){
-      if(!this.contact){if(this.pinchSince===null||this.pinchSince===undefined)this.pinchSince=now;
-        if(now-this.pinchSince>=260){this.contact=true;this.wrist=null;this.turn=0;
-          if(this.growArmed&&this.active){this.drive=0;this.growArmed=false;this.notice('Crystal resting','Open, then pinch again to plant');}
-          else{this.seed({x:(p[4].x+p[8].x)/2,y:(p[4].y+p[8].y)/2});this.growArmed=true;this.paused=false;}
+    if(this.okLatched){if(ratio<.55)return;if(this.okRelease===null)this.okRelease=now;if(now-this.okRelease<350)return;this.okLatched=false;this.okRelease=null;}
+    const victory=poses[0].gesture==='Victory';
+    if(victory){
+      if(this.victorySince==null)this.victorySince=now;
+      if(!this.contact&&now-this.victorySince>=280){
+        this.contact=true;this.wrist=null;this.turn=0;this.drive=0;
+        if(this.growArmed&&this.active){
+          this.growArmed=false;this.notice('Crystal resting','Open your palm, then show V again to plant');
+        }else{
+          this.seed({x:(p[8].x+p[12].x)/2,y:(p[8].y+p[12].y)/2});
+          this.growArmed=true;this.paused=false;
         }
-      }return;
+      }
+      return;
     }
-    this.pinchSince=null;
-    if(ratio>.48){
+    this.victorySince=null;
+    if(poses[0].gesture==='Open_Palm'){
       this.contact=false;
       if(this.growArmed&&this.active){
         this.drive=clamp((ratio-.3)*1.5,.25,2.0);
         const a=Math.atan2(p[9].y-p[0].y,(p[9].x-p[0].x)*(h.aspect||4/3));if(this.wrist===null)this.wrist=a;
         const d=Math.atan2(Math.sin(a-this.wrist),Math.cos(a-this.wrist));this.turn=mix(this.turn,Math.abs(d)<.055?0:clamp(d*1.7,-1.6,1.6),.35);
-        this.notice(this.paused?'Growth paused':Math.abs(this.turn)>.16?'Guiding the frost':'Crystal unfolding',this.paused?'Use Pause to resume':'Open to grow · Pinch to stop');
+        this.notice(this.paused?'Growth paused':Math.abs(this.turn)>.16?'Guiding the frost':'Crystal unfolding',this.paused?'Use Pause to resume':'Open palm to grow · V to stop');
       }
     }
   }
@@ -729,7 +733,7 @@ class SprawlScene {
 
     for(let i=0;i<6;i++){const a=i*TAU/6-Math.PI/2,b={x:q.x+Math.cos(a)*12,y:q.y+Math.sin(a)*12};
       this.add(q,b,0);this.tips.push({x:b.x,y:b.y,a,age:0,group:this.active,depth:0});}
-    this.notice('A six-arm crystal takes root','Pinch + release: grow · Pinch: rest · OK: ice globe');
+    this.notice('A six-arm crystal takes root','V: plant or stop · Open palm: grow · OK: ice globe');
   }
   spawnOrb(p={x:.58,y:.38}){
     this.selectEffect('orb',true);this.contact=false;
@@ -744,7 +748,7 @@ class SprawlScene {
   connect(a={x:.34,y:.46},b={x:.66,y:.46}){
     const {w,h}=this.dimensions();if(Math.hypot((a.x-b.x)*w,(a.y-b.y)*h)<20)return;
     this.selectEffect('connect');const A=this.world(a),B=this.world(b);
-    this.paused=false;this.links.push({a:A,b:B,t:0,branch:0});this.links=this.links.slice(-6);this.notice('Two crystals, one winter','Two index fingers connect · Pinch switches to crystal growth');
+    this.paused=false;this.links.push({a:A,b:B,t:0,branch:0});this.links=this.links.slice(-6);this.notice('Two crystals, one winter','Two index fingers connect · V switches to crystal growth');
   }
   shatterOrb(){
     if(!this.orbs.length)return;
@@ -952,7 +956,7 @@ function toast(message){$('#toast').textContent=message;$('#toast').classList.ad
 function status(text,error=false){$('#cameraStatus').textContent=text;$('#cameraStatus').classList.toggle('error-text',error);}
 function syncSlider(){if(controller.state.scene==='sprawl')return;const s=controller.state,fall=s.scene==='snowfall';$('#sliderLabel').firstChild.textContent=fall?'Speed ':'Size ';$('#sizeSlider').min=fall?'40':'50';$('#sizeSlider').max=fall?'240':'180';const value=Math.round((fall?s.snowSpeed:s.scale)*100);$('#sizeSlider').value=value;$('#sizeValue').textContent=fall?(s.snowSpeed.toFixed(1)+'×'):(value+'%');$('#rangeMin').textContent=fall?'Slow':'Small';$('#rangeMax').textContent=fall?'Fast':'Large';$('#sizeSlider').setAttribute('aria-label',fall?'Speed':'Size');}
 function syncScene(){window.dispatchEvent(new CustomEvent('snowbloom:scene',{detail:{scene:controller.state.scene}}));const third=controller.state.scene==='sprawl';document.body.classList.toggle('is-sprawl',third);$('#sprawlControls').hidden=!third;$('.scale-control').hidden=third;
-if(third){document.body.classList.remove('is-snowfall');$$('[data-scene]').forEach(b=>{const active=b.dataset.scene==='sprawl';b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});$('#bloomControls').hidden=true;$('#snowControls').hidden=true;$('#gestureLabel').textContent='Let winter take root';$('#gestureHint').textContent='Pinch: crystal · Two index fingers: connect · OK: globe · Two fists: release';return;}
+if(third){document.body.classList.remove('is-snowfall');$$('[data-scene]').forEach(b=>{const active=b.dataset.scene==='sprawl';b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});$('#bloomControls').hidden=true;$('#snowControls').hidden=true;$('#gestureLabel').textContent='Let winter take root';$('#gestureHint').textContent='V: plant crystal · Two index fingers: connect · OK: globe · Two fists: release';return;}
 const fall=controller.state.scene==='snowfall';document.body.classList.toggle('is-snowfall',fall);$$('[data-scene]').forEach(b=>{const active=b.dataset.scene===controller.state.scene;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});$('#bloomControls').hidden=fall;$('#snowControls').hidden=!fall;$('#patternName').textContent=fall?'SNOWFALL':PATTERN_NAMES[controller.state.pattern];$('#artState').textContent=fall?'Drifting':'Still';$('#gestureLabel').textContent=fall?'Let it snow':'A winter in your hands';$('#gestureHint').textContent=fall?'Bring open palms closer':'Fist to gather · Pinch to resize';syncSlider();}
 function onInteraction(e){const labels={magnet:['Snow magnet','Thumb up and move your hand'],trail:['Snow trail','Move your index finger'],love:['Snow garland','I Love You gesture'],gather:['Gathering','Hold a fist'],spread:['Blooming','Close your hand to gather'],scale:['Resizing','Open or close thumb and index'],pattern:['A new shape','A different winter'],burst:['A small snowfall','Point to scatter snow'],speed:['Snow speed changed','Thumb up: slow · Down: fast'],vortex:['A stronger winter swirl','Move open palms to guide the vortex'],'vortex-armed':['Palms ready','Slowly bring them closer'],'vortex-end':['Settling','Open both palms to begin']};if(e.type==='scene'){syncScene();return;}if(e.type==='spread')artwork.scatterImpulse();if(e.type==='burst')artwork.burst(e.x,e.y);if(e.type==='trail')artwork.trail(e.x,e.y,e.from);if(e.type==='love')artwork.love(e.x,e.y);if(e.type==='pattern')$('#patternName').textContent=PATTERN_NAMES[e.state.pattern];if(labels[e.type]){$('#gestureLabel').textContent=labels[e.type][0];$('#gestureHint').textContent=labels[e.type][1];}if(['scale','speed'].includes(e.type))syncSlider();$('#artState').textContent=e.state.scene==='bloom'?(e.state.dispersed?'BLOOM':'GATHER'):(e.state.vortex?'VORTEX':'DRIFT');}
 function resize(){artwork.resize(innerWidth,innerWidth<=760?1080:Math.max(innerHeight,760),devicePixelRatio||1);}addEventListener('resize',resize);resize();
@@ -975,10 +979,10 @@ function drawHands(){const w=video.videoWidth||640,h=video.videoHeight||480;if(o
 function infer(now){if(cameraState!=='ready'||!recognizer)return;if(video.readyState<2||video.currentTime===lastVideoTime){if(now-lastResult>600){hands=[];drawHands();$('#handCount').textContent='0 HANDS';status('Waiting for camera…');}return;}if(now-lastInference<(bodyInteractions.task?90:45))return;lastInference=now;lastVideoTime=video.currentTime;
  try{const result=recognizer.recognizeForVideo(video,now);inferenceErrors=0;lastResult=now;const sides=result.handedness||result.handednesses||[];hands=(result.landmarks||[]).map((lm,i)=>({points:lm.map(p=>({x:1-p.x,y:p.y,z:p.z})),gesture:result.gestures?.[i]?.[0]?.categoryName||'None',score:result.gestures?.[i]?.[0]?.score||0,aspect:(video.videoWidth||640)/(video.videoHeight||480),side:sides[i]?.[0]?.categoryName||String(i)}));controller.process(hands,now);drawHands();$('#handCount').textContent=hands.length+' HAND'+(hands.length===1?'':'S');status(hands.length?hands.map(h=>(h.side==='Left'?'Left':h.side==='Right'?'Right':'Hand')+' · '+(controller.pinch?'Pinch':GESTURES[h.gesture]||'Moving')).join(' / '):'Show your whole hand');}
  catch(error){inferenceErrors++;if(inferenceErrors>=3){stopCamera('Tracking stopped. Try again.');toast('Tracking paused. Use the controls.');}console.warn('Snow Bloom inference:',error);}}
-function loop(now){const dt=Math.min(.05,Math.max(0,(now-lastFrame)/1000));lastFrame=now;if(!document.hidden){bodyInteractions.tick(now);infer(now);controller.tick(now);artwork.draw(dt);bodyInteractions.drawHalo(now,dt);if(controller.state.scene==='sprawl')sprawl.draw(dt,now);}requestAnimationFrame(loop);}requestAnimationFrame(loop);
+function loop(now){const dt=Math.min(.05,Math.max(0,(now-lastFrame)/1000));lastFrame=now;if(!document.hidden){bodyInteractions.tick(now);infer(now);controller.tick(now);artwork.draw(dt,bodyInteractions.updateHalo(now,dt));bodyInteractions.drawHalo(now);if(controller.state.scene==='sprawl')sprawl.draw(dt,now);}requestAnimationFrame(loop);}requestAnimationFrame(loop);
 cameraButton.addEventListener('click',startCamera);$('#toggleCamera').addEventListener('click',()=>{const collapsed=$('#cameraBox').classList.toggle('collapsed');$('#toggleCamera').textContent=collapsed?'+':'−';$('#toggleCamera').setAttribute('aria-expanded',String(!collapsed));});
 $$('[data-scene]').forEach(b=>b.addEventListener('click',()=>controller.switchScene(b.dataset.scene)));
-function manualAction(name){if(controller.state.scene==='sprawl'){sprawl.inputSource='manual';if(name==='grow'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive?0:.8;if(sprawl.drive)sprawl.paused=false;sprawl.notice(sprawl.drive?'Branches unfolding':'Growth resting','Pinch and open to grow by hand');}if(name==='orb')sprawl.spawnOrb();if(name==='shatter')sprawl.shatterOrb();if(name==='connect')sprawl.connect();if(name==='turn'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive||.8;sprawl.turn=sprawl.turn>0?-.9:.9;sprawl.notice(sprawl.turn>0?'Turning clockwise':'Turning counterclockwise','Click Turn again to reverse');}if(name==='pause')sprawl.toggle();if(name==='view'){sprawl.zoom=sprawl.zoom>.7?.5:1;sprawl.notice('A wider winter',Math.round(sprawl.zoom*100)+'% view');}return;}if(name==='pinch'){const slider=$('#sizeSlider');slider.focus();controller.action('scale',{value:controller.state.scale>=1.4?.7:controller.state.scale+.25});toast('Drag Size or press + / -');return;}controller.action(name);if(name==='Pointing_Up'){for(let i=1;i<=18;i++)artwork.trail(.39+i*.018,.48+Math.sin(i*.3)*.045,{x:.39+(i-1)*.018,y:.48+Math.sin((i-1)*.3)*.045});}const b=$$('[data-action]').find(b=>b.dataset.action===name);if(b){$$('[data-action]').forEach(x=>x.classList.remove('is-active'));b.classList.add('is-active');clearTimeout(activeTimer);activeTimer=setTimeout(()=>b.classList.remove('is-active'),700);}}
+function manualAction(name){if(controller.state.scene==='sprawl'){sprawl.inputSource='manual';if(name==='grow'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive?0:.8;if(sprawl.drive)sprawl.paused=false;sprawl.notice(sprawl.drive?'Branches unfolding':'Growth resting','Show V, then open your palm to grow');}if(name==='orb')sprawl.spawnOrb();if(name==='shatter')sprawl.shatterOrb();if(name==='connect')sprawl.connect();if(name==='turn'){if(!sprawl.active)sprawl.seed();sprawl.drive=sprawl.drive||.8;sprawl.turn=sprawl.turn>0?-.9:.9;sprawl.notice(sprawl.turn>0?'Turning clockwise':'Turning counterclockwise','Click Turn again to reverse');}if(name==='pause')sprawl.toggle();if(name==='view'){sprawl.zoom=sprawl.zoom>.7?.5:1;sprawl.notice('A wider winter',Math.round(sprawl.zoom*100)+'% view');}return;}if(name==='pinch'){const slider=$('#sizeSlider');slider.focus();controller.action('scale',{value:controller.state.scale>=1.4?.7:controller.state.scale+.25});toast('Drag Size or press + / -');return;}controller.action(name);if(name==='Pointing_Up'){for(let i=1;i<=18;i++)artwork.trail(.39+i*.018,.48+Math.sin(i*.3)*.045,{x:.39+(i-1)*.018,y:.48+Math.sin((i-1)*.3)*.045});}const b=$$('[data-action]').find(b=>b.dataset.action===name);if(b){$$('[data-action]').forEach(x=>x.classList.remove('is-active'));b.classList.add('is-active');clearTimeout(activeTimer);activeTimer=setTimeout(()=>b.classList.remove('is-active'),700);}}
 $$('[data-action]').forEach(b=>b.addEventListener('click',()=>manualAction(b.dataset.action)));$('#sizeSlider').addEventListener('input',e=>controller.action(controller.state.scene==='bloom'?'scale':'speed',{value:Number(e.target.value)/100}));
 const dialog=$('#helpDialog');$('#helpButton').addEventListener('click',()=>dialog.showModal());$('#closeHelp').addEventListener('click',()=>dialog.close());$('#guideDone').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
 $('#fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Fullscreen unavailable');}catch{toast('Open in a browser for fullscreen');}});
@@ -1107,26 +1111,42 @@ class BodyInteractions {
       if(++this.poseErrors>=3){this.task.close();this.task=null;this.failed=true;this.note(/activeTexture|WebGL|GPU/i.test(String(error))?'Body graphics unavailable · try another browser':'Body tracking stopped · toggle Body to retry');}
     }
   }
-  drawHalo(now,dt){
+  updateHalo(now,dt){
     const active=this.enabled&&controller.state.scene==='bloom'&&now<this.haloUntil;
     this.halo=mix(this.halo,active?1:0,1-Math.exp(-dt*3.5));
+    return this.halo;
+  }
+  drawHalo(now){
     if(this.halo<.01)return;
-    const c=artwork.ctx,x=artwork.cx,y=artwork.cy;
-    const base=Math.min(artwork.R*1.5,Math.min(artwork.w,artwork.h)*.30),time=artwork.reducedMotion?0:now*.00012;
-    c.save();
-    const glow=c.createRadialGradient(x,y,base*.65,x,y,base*1.3);
-    glow.addColorStop(0,'rgba(186,227,255,0)');glow.addColorStop(.55,'rgba(202,225,255,'+this.halo*.10+')');glow.addColorStop(1,'rgba(217,199,255,0)');
-    c.fillStyle=glow;c.fillRect(x-base*1.3,y-base*1.3,base*2.6,base*2.6);
-    for(let ring=0;ring<5;ring++){
-      const count=48+ring*12,rotation=(ring%2?time:-time)*(1-ring*.1),radius=base*(.72+ring*.2);
-      c.beginPath();c.arc(x,y,radius,0,TAU);c.lineWidth=.65;
-      c.strokeStyle='rgba(220,242,255,'+this.halo*(.07+ring*.008)+')';c.stroke();
-      for(let i=0;i<count;i++){
-        const a=i/count*TAU+rotation,r=radius+base*.012*Math.sin(i*.7+time*3+ring);
-        artwork.flake(x+Math.cos(a)*r,y+Math.sin(a)*r,3.1+(i%4)*1.05,this.halo*(.25+(i%5)*.085),a+time,'224,238,255',i%3);
+    const {ctx:c,w,h,reducedMotion}=artwork;
+    const unit=Math.min(w,h),time=reducedMotion?0:now*.000045;
+    const glow=c.createRadialGradient(w*.58,h*.63,0,w*.5,h*.5,Math.hypot(w,h)*.57);
+    glow.addColorStop(0,'#13334c');glow.addColorStop(.48,'#071a2a');glow.addColorStop(1,'#020b15');
+    c.save();c.globalAlpha=this.halo*.96;c.fillStyle=glow;c.fillRect(0,0,w,h);c.restore();
+
+    // A rounded rectangular path keeps the crystals near the edges on wide screens.
+    let seed=19211;
+    const random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
+    for(let i=0;i<490;i++){
+      const a=i*2.399963+time+(random()-.5)*.16;
+      const cos=Math.cos(a),sin=Math.sin(a);
+      const cluster=.5+.5*Math.cos(a*3+.7);
+      const band=.74+Math.pow(random(),.7)*(.32+cluster*.09);
+      const x=w*.5+Math.sign(cos)*Math.pow(Math.abs(cos),.51)*w*.5*band;
+      const y=h*.5+Math.sign(sin)*Math.pow(Math.abs(sin),.51)*h*.5*band;
+      const shimmer=.62+.38*Math.pow(Math.sin(i*1.8+time*8),2);
+      const size=random(),alpha=this.halo*shimmer*(.34+random()*.58);
+
+      if(i<130){
+        const radius=unit*(i<30?.024+size*.036:.006+size*.018);
+        artwork.flake(x,y,radius,alpha,a+i*.4,'218,241,255',i%3);
+      }else{
+        c.fillStyle='rgba(188,228,255,'+alpha*.19+')';
+        c.beginPath();c.arc(x,y,.9+size*3.8,0,TAU);c.fill();
+        c.fillStyle='rgba(234,249,255,'+alpha+')';
+        c.beginPath();c.arc(x,y,.35+size*1.3,0,TAU);c.fill();
       }
     }
-    c.restore();
   }
   process(hands,now){
     if(controller.state.scene==='sprawl'&&twoIndicesDown(hands)){this.stable('',now);return false;}
