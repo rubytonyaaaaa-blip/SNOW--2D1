@@ -734,7 +734,10 @@ class SprawlScene {
   spawnOrb(p={x:.58,y:.38}){
     this.selectEffect('orb',true);this.contact=false;
     const {w,h}=this.dimensions(),q=this.world({x:.5,y:.5});
-    const flakes=Array.from({length:64},(_,i)=>{const y=1-2*(i+.5)/64,a=i*2.3999632297,r=Math.sqrt(1-y*y),shell=.35+random()*.55;return {x:Math.cos(a)*r*shell,y:y*shell,z:Math.sin(a)*r*shell,size:i%15===0?18+random()*5:5+random()*8,phase:random()*TAU};});
+    const flakes=Array.from({length:64},(_,i)=>{
+      const angle=i*2.3999632297,radius=.9*Math.sqrt((i+.5)/64);
+      return {angle,radius,size:i%15===0?18+random()*5:5+random()*8,phase:random()*TAU,brightness:random()};
+    });
     this.orbs.push({x:q.x,y:q.y,r:Math.min(w*.32,h*.30)/this.zoom,target:{x:q.x,y:q.y},born:this.time,flakes});
     this.notice('An ice globe blooms','Move hand: guide · Two fists: release · Fast left swipe: previous scene');
   }
@@ -748,11 +751,12 @@ class SprawlScene {
     const orb=this.orbs[0],age=Math.max(0,this.time-orb.born),radius=orb.r*(.12+.88*(1-Math.exp(-age*1.5))),angle=age*.17;
     const origin={x:(orb.x-this.center.x)*this.zoom,y:(orb.y-this.center.y)*this.zoom,r:radius*this.zoom,born:this.time};
     const pieces=Array.from({length:260},(_,i)=>{
-      const source=orb.flakes[i%orb.flakes.length],z=source.z,spread=.35+random()*.6;
-      const x=(source.x*Math.cos(angle)+source.z*Math.sin(angle))*radius*spread,y=source.y*radius*spread;
+      const source=orb.flakes[i%orb.flakes.length],brightness=source.brightness;
+      const offset=source.radius*radius*(.35+random()*.6),heading=source.angle+angle;
+      const x=Math.cos(heading)*offset,y=Math.sin(heading)*offset;
       const direction=Math.hypot(x,y)>8?Math.atan2(y,x)+(random()-.5)*.65:random()*TAU;
-      const speed=(620+random()*960)*(.75+Math.abs(z)*.4);
-      return {x:origin.x+x*this.zoom,y:origin.y+y*this.zoom,vx:Math.cos(direction)*speed,vy:Math.sin(direction)*speed*.86,r:10+random()*20,a:random()*TAU,spin:(random()-.5)*2.8,z,phase:random()*TAU,alpha:.32+random()*.38};
+      const speed=(620+random()*960)*(.75+brightness*.4);
+      return {x:origin.x+x*this.zoom,y:origin.y+y*this.zoom,vx:Math.cos(direction)*speed,vy:Math.sin(direction)*speed*.86,r:10+random()*20,a:random()*TAU,spin:(random()-.5)*2.8,brightness,phase:random()*TAU,alpha:.32+random()*.38};
     });
     this.selectEffect('shards',true);this.shards=pieces;this.burst=origin;this.contact=false;this.okLatched=false;this.okRelease=null;
     this.notice('Ice, shattered','Transparent frost crystals · OK makes a new globe');
@@ -786,11 +790,11 @@ class SprawlScene {
     const c=this.ctx;c.save();c.translate(x,y);c.rotate(a);c.strokeStyle='rgba(236,248,255,'+alpha+')';c.lineWidth=.7/Math.sqrt(this.zoom);c.beginPath();
     for(let i=0;i<6;i++){const a=i*TAU/6,cs=Math.cos(a),sn=Math.sin(a);c.moveTo(0,0);c.lineTo(cs*r,sn*r);for(const sign of[-1,1]){const t=r*.56;c.moveTo(cs*t,sn*t);c.lineTo(cs*t+Math.cos(a+sign*Math.PI/3)*r*.3,sn*t+Math.sin(a+sign*Math.PI/3)*r*.3);}}c.stroke();c.restore();
   }
-  drawOrbFlake(x,y,r,alpha,angle,z){
+  drawOrbFlake(x,y,r,alpha,angle,brightness){
     const c=this.ctx;c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha=alpha;
-    // Translucent bevelled blades: larger front flakes, finer and dimmer back flakes.
+    // Give each flat crystal its own highlight width.
     const blade=(x,y,a,len,width)=>{c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(0,0);c.lineTo(len*.46,-width);c.lineTo(len,0);c.lineTo(len*.46,width);c.closePath();c.fillStyle='rgba(184,224,250,.25)';c.fill();
-      c.beginPath();c.moveTo(0,0);c.lineTo(len*.46,-width);c.lineTo(len,0);c.fillStyle='rgba(244,252,255,.4)';c.fill();c.strokeStyle='rgba(232,249,255,.9)';c.lineWidth=(z>0?.8:.55)/Math.sqrt(this.zoom);c.beginPath();c.moveTo(0,0);c.lineTo(len,0);c.stroke();c.restore();};
+      c.beginPath();c.moveTo(0,0);c.lineTo(len*.46,-width);c.lineTo(len,0);c.fillStyle='rgba(244,252,255,.4)';c.fill();c.strokeStyle='rgba(232,249,255,.9)';c.lineWidth=(.55+brightness*.25)/Math.sqrt(this.zoom);c.beginPath();c.moveTo(0,0);c.lineTo(len,0);c.stroke();c.restore();};
     for(let i=0;i<6;i++){const a=i*TAU/6;blade(0,0,a,r,r*.075);for(const f of[.4,.66])for(const sign of[-1,1])blade(Math.cos(a)*r*f,Math.sin(a)*r*f,a+sign*Math.PI/3,r*(1-f)*.55,r*.045);}
     c.restore();
   }
@@ -805,7 +809,7 @@ class SprawlScene {
     }c.restore();
   }
   drawFrostCrystal(p,age){
-    const c=this.ctx,r=p.r*(1+Math.max(0,p.z)*.28*(1-Math.exp(-age*3)));
+    const c=this.ctx,r=p.r*(1+p.brightness*.28*(1-Math.exp(-age*3)));
     c.save();c.translate(p.x,p.y);c.rotate(p.a);c.scale(.5+.5*Math.abs(Math.cos(p.a*.7+p.phase)),1);
     // Near-clear faceted ice arms, with bright ridges and delicate frost needles.
     for(let arm=0;arm<6;arm++){
@@ -894,11 +898,15 @@ class SprawlScene {
     for(const orb of this.orbs){
       if(!this.paused&&orb.target){const ease=1-Math.exp(-Math.min(dt,.05)*5.5);orb.x=mix(orb.x,orb.target.x,ease);orb.y=mix(orb.y,orb.target.y,ease);}
       const age=Math.max(0,this.time-orb.born),grow=1-Math.exp(-age*1.5),radius=orb.r*(.12+.88*grow);
-      const oy=orb.y,angle=age*.17,tilt=.28;
-      const projected=orb.flakes.map(f=>{const xx=f.x*Math.cos(angle)+f.z*Math.sin(angle),zz=-f.x*Math.sin(angle)+f.z*Math.cos(angle),yy=f.y*Math.cos(tilt)-zz*Math.sin(tilt),z=f.y*Math.sin(tilt)+zz*Math.cos(tilt);const perspective=3/(3-z);return {x:orb.x+xx*radius*perspective,y:oy+yy*radius*perspective,z,size:f.size*perspective*(.85+z*.22)/Math.sqrt(this.zoom),phase:f.phase};}).sort((a,b)=>a.z-b.z);
+      const oy=orb.y,angle=age*.17;
       this.drawGlassShell(orb.x,oy,radius,grow,false);
-      for(const f of projected)this.drawOrbFlake(f.x,f.y,f.size*(.75+grow*.25),grow*(.19+(f.z+1)*.24),f.phase+angle*.12,f.z);
-      // Tiny floating snow dust gives the interior a volume without filling it white.
+      for(const flake of orb.flakes){
+        const heading=flake.angle+angle,offset=flake.radius*radius;
+        const x=orb.x+Math.cos(heading)*offset,y=oy+Math.sin(heading)*offset;
+        const size=flake.size*(.75+grow*.25)/Math.sqrt(this.zoom);
+        this.drawOrbFlake(x,y,size,grow*(.24+flake.brightness*.38),flake.phase+angle*.12,flake.brightness);
+      }
+      // A second layer of fine dots keeps the center translucent.
       c.save();c.globalAlpha=grow;for(let i=0;i<75;i++){const a=i*2.39996+age*.035,rr=radius*Math.sqrt((i+.5)/75)*.88,xx=orb.x+Math.cos(a)*rr,yy=oy+Math.sin(a)*rr*.96;c.fillStyle='rgba(223,245,255,'+(.12+(i%5)*.06)+')';c.beginPath();c.arc(xx,yy,(.5+(i%3)*.35)/Math.sqrt(this.zoom),0,TAU);c.fill();}c.restore();
       this.drawGlassShell(orb.x,oy,radius,grow,true);
     }
@@ -932,7 +940,11 @@ function stopCamera(message='Camera off'){bodyInteractions.stop();startVersion++
 async function startCamera(){if(cameraState==='ready'){stopCamera();return;}if(cameraState==='starting')return;const version=++startVersion;cameraState='starting';cameraButton.disabled=true;cameraButton.querySelector('span').textContent='Preparing…';status('Loading hand tracking…');try{if(!isSecureContext||!navigator.mediaDevices?.getUserMedia)throw new Error('Open via HTTPS or localhost');
   // Load all model bytes from this Site; no CDN or remote camera upload at runtime.
   const mp=await import('./vendor/vision_bundle.mjs');const files=await mp.FilesetResolver.forVisionTasks(new URL('./vendor/wasm',import.meta.url).href);
-  for(const delegate of ['GPU','CPU']){try{recognizer=await mp.GestureRecognizer.createFromOptions(files,{baseOptions:{modelAssetPath:new URL('./gesture_recognizer.task',import.meta.url).href,delegate},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45,minHandPresenceConfidence:.45,minTrackingConfidence:.45});break;}catch(error){if(delegate==='CPU')throw error;}}
+  recognizer=await mp.GestureRecognizer.createFromOptions(files,{
+    baseOptions:{modelAssetPath:new URL('./gesture_recognizer.task',import.meta.url).href,delegate:'CPU'},
+    runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45,
+    minHandPresenceConfidence:.45,minTrackingConfidence:.45
+  });
   if(version!==startVersion){recognizer?.close();recognizer=null;return;}
   status('Please allow camera access');const requested=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}}});
   if(version!==startVersion){requested.getTracks().forEach(t=>t.stop());return;}stream=requested;video.srcObject=stream;await video.play();if(version!==startVersion)return;
