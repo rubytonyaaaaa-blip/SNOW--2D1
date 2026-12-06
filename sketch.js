@@ -1072,6 +1072,14 @@ function bodyHandsOnShoulders(p,aspect){
       elbow.y>shoulder.y+width*.11&&elbow.y>wrist.y+width*.12;
   });
 }
+function bodyHandsOverhead(p,aspect){
+  const center=(p[11].x+p[12].x)/2;
+  const shoulderWidth=Math.max(.08,Math.abs(p[11].x-p[12].x)*aspect);
+  const [left,right]=p[15].x<p[16].x?[p[15],p[16]]:[p[16],p[15]];
+  return Math.max(left.y,right.y)<p[0].y-shoulderWidth*.10&&
+    (center-left.x)*aspect>shoulderWidth*.26&&
+    (right.x-center)*aspect>shoulderWidth*.26;
+}
 function bodyLean(p,aspect){
   const left=p[11].x<p[12].x?p[11]:p[12],right=left===p[11]?p[12]:p[11];
   const width=Math.max(.08,Math.abs(p[11].x-p[12].x)*aspect);
@@ -1205,37 +1213,6 @@ class BodyInteractions {
       }
     }
   }
-  frostHandPose(hands,posePoints,aspect){
-    if(hands.length!==2||![11,12,13,14].every(i=>this.point(posePoints,i)))return false;
-    const fingers=hands.map(hand=>{
-      const pose=handPose(hand),[base,tip]=[hand.points[5],hand.points[8]];
-      if(!pose.extended[0]||pose.extended.slice(1).some(Boolean))return null;
-      return {base,wrist:hand.points[0],dx:(tip.x-base.x)*(hand.aspect||4/3),dy:tip.y-base.y};
-    });
-    if(fingers.some(finger=>!finger))return false;
-    const up=fingers.find(finger=>-finger.dy>.045&&Math.abs(finger.dx)<-finger.dy*.75);
-    if(!up)return false;
-    const across=fingers.find(finger=>finger!==up);
-    const separation=across.base.x-up.base.x,drop=across.base.y-up.base.y;
-    if(!(Math.abs(across.dx)>.045&&Math.abs(across.dy)<Math.abs(across.dx)*.60&&
-        across.dx*separation>0&&Math.abs(separation)>.06&&Math.abs(separation)<.55&&drop>.035&&drop<.48))return false;
-
-    const [left,right]=[posePoints[15],posePoints[16]];
-    if(!left||!right||![left.x,left.y,right.x,right.y].every(Number.isFinite))return false;
-    const distance=(a,b)=>Math.hypot((a.x-b.x)*aspect,a.y-b.y);
-    const direct=distance(up.wrist,left)+distance(across.wrist,right);
-    const reverse=distance(up.wrist,right)+distance(across.wrist,left);
-    const width=distance(posePoints[11],posePoints[12]);
-    if(Math.min(direct,reverse)>width*.7)return false;
-    const [upElbow,acrossElbow]=direct<=reverse?[posePoints[13],posePoints[14]]:[posePoints[14],posePoints[13]];
-    const a={x:(up.wrist.x-upElbow.x)*aspect,y:up.wrist.y-upElbow.y};
-    const b={x:(across.wrist.x-acrossElbow.x)*aspect,y:across.wrist.y-acrossElbow.y};
-    if(-a.y<width*.16||Math.abs(a.x)>-a.y*1.1||Math.abs(b.x)<width*.20||Math.abs(b.y)>Math.abs(b.x)*.9)return false;
-    const dx=(acrossElbow.x-upElbow.x)*aspect,dy=acrossElbow.y-upElbow.y;
-    const det=a.x*b.y-a.y*b.x;
-    const t=(dx*b.y-dy*b.x)/det,q=(dx*a.y-dy*a.x)/det;
-    return t>0&&t<1.08&&q>0&&q<1.08;
-  }
   holdWindowFrost(now,seenAt){
     this.crossSeen=seenAt;
     if(!this.stable('cross',now)||now-this.since<420){
@@ -1246,16 +1223,13 @@ class BodyInteractions {
       this.latched='cross';sprawl.selectEffect('cross',true);sprawl.windowFrost=0;
     }
     sprawl.inputSource='body';sprawl.drive=.9;sprawl.paused=false;
-    this.note('Crossed arms · window frost');
-    sprawl.notice('Window frost','Hold one forearm up and one across to grow frost');
+    this.note('Hands overhead · window frost');
+    sprawl.notice('Window frost','Keep both hands raised to grow frost');
     return true;
   }
   process(hands,now){
     if(!this.enabled)return false;
     const s=controller.state,p=this.pose;
-    if(s.scene==='sprawl'&&cameraState==='ready'&&p&&now-this.lastGood<350&&now-lastResult<240&&this.frostHandPose(hands,p,(video.videoWidth||640)/(video.videoHeight||480))){
-      return this.holdWindowFrost(now,Math.min(lastResult,this.lastGood));
-    }
     if(cameraState!=='ready'||!p||now-this.lastGood>500){
       this.haloReleaseSince=null;
       if(s.scene==='bloom'&&this.haloHeld&&cameraState==='ready'&&now-this.haloLastMatch<2200)return true;
@@ -1312,38 +1286,15 @@ class BodyInteractions {
       return false;
     }
     if(s.scene!=='sprawl')return false;
-    let special='';
-    // 冰球的双握拳爆破仍然优先。
-    if(sprawl.effect==='orb'&&hands.length===2&&hands.every(h=>handPose(h).gesture==='Closed_Fist'))return false;
-    const armsVisible=[13,14,15,16].every(i=>Number.isFinite(p[i]?.x)&&Number.isFinite(p[i]?.y)&&(p[i].visibility??1)>(i<15?.12:.20));
-    if(armsVisible){
-      const arms=[[p[13],p[15]],[p[14],p[16]]].map(([elbow,wrist])=>({
-        elbow:{x:elbow.x*aspect,y:elbow.y},
-        wrist:{x:wrist.x*aspect,y:wrist.y},
-        dx:(wrist.x-elbow.x)*aspect,dy:wrist.y-elbow.y
-      }));
-      const vertical=arms.find(arm=>-arm.dy>shoulder*.17&&Math.abs(arm.dx)<-arm.dy*1.05);
-      if(vertical){
-        const horizontal=arms.find(arm=>arm!==vertical);
-        if(Math.abs(horizontal.dx)>shoulder*.21&&Math.abs(horizontal.dy)<Math.abs(horizontal.dx)*.90){
-          const dx=horizontal.elbow.x-vertical.elbow.x,dy=horizontal.elbow.y-vertical.elbow.y;
-          const det=vertical.dx*horizontal.dy-vertical.dy*horizontal.dx;
-          const t=(dx*horizontal.dy-dy*horizontal.dx)/det;
-          const q=(dx*vertical.dy-dy*vertical.dx)/det;
-          const y=vertical.elbow.y+t*vertical.dy;
-          const chest=(p[11].y+p[12].y)/2;
-          if(t>=-.10&&t<=1.18&&q>=-.10&&q<=1.18&&y>chest-shoulder*.37&&y<chest+shoulder*1.42)special='cross';
-        }
-      }
-    }
-    if(!special){
+    const armsVisible=[0,11,12,15,16].every(i=>this.point(p,i));
+    if(!armsVisible||!bodyHandsOverhead(p,aspect)){
       if(now-this.crossSeen<260)return true;
       this.stable('',now);
       if(sprawl.effect==='cross'){
         sprawl.selectEffect('none');
-        sprawl.notice('Let winter take root','Cross one forearm upright and the other sideways');
+        sprawl.notice('Let winter take root','Raise both hands above your head');
       }
-      this.note(armsVisible?'One forearm upright, one across your chest':'Step back · show both elbows and wrists');
+      this.note(armsVisible?'Raise both hands above your head':'Step back · show your head, shoulders and hands');
       return false;
     }
     return this.holdWindowFrost(now,this.lastGood);
@@ -1360,7 +1311,7 @@ const bodyInteractions=new BodyInteractions();
   label.style.cssText='display:block;width:100%;line-height:1.5';panel.append(label);cameraButton.insertAdjacentElement('afterend',panel);bodyInteractions.label=label;
   toggle.addEventListener('click',()=>{bodyInteractions.enabled=!bodyInteractions.enabled;bodyInteractions.stop();toggle.textContent=bodyInteractions.enabled?'Body on':'Body off';toggle.setAttribute('aria-pressed',String(bodyInteractions.enabled));});
   calibrate.addEventListener('click',()=>{bodyInteractions.reset();bodyInteractions.failed=false;bodyInteractions.note('Relax shoulders · keep head and shoulders visible');});
-  const guide=document.createElement('p');guide.style.cssText='font:14px/1.8 system-ui;max-width:50ch';guide.textContent='BODY MOVEMENT — Bloom: open arms to scatter, bring arms in to gather; rest each hand on its own shoulder briefly to reveal a snowflake halo; lower or spread your arms before repeating. Body tracking only; relaxed fingers also work. Snowfall: lean gently left or right for stronger directional wind. Sprawl: point both index fingers down to grow icicles (hand tracking only, Body may be off); cross one upright forearm with one horizontal forearm at chest height to grow window frost. Fingers may stay relaxed. Keep head, shoulders and elbows visible. Relax shoulders during calibration.';
+  const guide=document.createElement('p');guide.style.cssText='font:14px/1.8 system-ui;max-width:50ch';guide.textContent='BODY MOVEMENT — Bloom: open arms to scatter, bring arms in to gather; rest each hand on its own shoulder briefly to reveal a snowflake halo; lower or spread your arms before repeating. Body tracking only; relaxed fingers also work. Snowfall: lean gently left or right for stronger directional wind. Sprawl: point both index fingers down to grow icicles (hand tracking only, Body may be off); raise both hands above your head, keeping them apart, to grow window frost. Fingers may stay relaxed. Keep head, shoulders and elbows visible. Relax shoulders during calibration.';
   dialog.append(guide);
 }
 // BODY_INTERACTION_END
