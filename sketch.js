@@ -45,6 +45,13 @@ function twoIndicesDown(hands){
     return down&&straight&&others<=1;
   });
 }
+function twoIndicesUp(hands){
+  return hands.length===2&&hands.every(hand=>{
+    const {extended}=handPose(hand),p=hand.points;
+    const dx=(p[8].x-p[5].x)*(hand.aspect||4/3),rise=p[5].y-p[8].y;
+    return extended[0]&&!extended.slice(1).some(Boolean)&&rise>.025&&rise>Math.abs(dx)*1.25;
+  });
+}
 class SnowController {
   constructor(onEvent = () => {}) {
     this.onEvent = onEvent;
@@ -681,8 +688,8 @@ class SprawlScene {
     this.fistSince=null;
     if(hands.length===2){this.wrist=null;this.turn=0;this.victorySince=null;this.okSince=null;
       this.dualSince=null;this.dualFired=false;
-      const pointing=poses.every(p=>p.gesture==='Pointing_Up'||(p.extended[0]&&p.extended.slice(1).filter(Boolean).length<=1));
-      if(pointing){this.zoomStart=null;if(this.linkSince===null)this.linkSince=now;if(now-this.linkSince>=180&&!this.linkFired){this.connect(hands[0].points[8],hands[1].points[8]);this.linkFired=true;}return;}
+      const pointing=twoIndicesUp(hands);
+      if(pointing){this.zoomStart=null;if(this.linkSince===null)this.linkSince=now;if(now-this.linkSince>=420&&!this.linkFired){this.connect(hands[0].points[8],hands[1].points[8]);this.linkFired=true;}return;}
       this.linkSince=null;this.linkFired=false;
       if(poses.every(p=>p.gesture==='Open_Palm')){
         const d=Math.max(.08,distance(hands[0].points[9],hands[1].points[9]));
@@ -1234,6 +1241,7 @@ class BodyInteractions {
     if(!this.enabled)return false;
     const s=controller.state,p=this.pose;
     if(cameraState!=='ready'||!p||now-this.lastGood>500){
+      if(s.scene==='sprawl'&&cameraState==='ready'&&sprawl.effect==='cross'&&now-this.crossSeen<950)return true;
       this.haloReleaseSince=null;
       if(s.scene==='bloom'&&this.haloHeld&&cameraState==='ready'&&now-this.haloLastMatch<2200)return true;
       this.haloHeld=false;
@@ -1290,14 +1298,15 @@ class BodyInteractions {
     }
     if(s.scene!=='sprawl')return false;
     const armsVisible=[0,11,12,15,16].every(i=>this.point(p,i));
-    if(!armsVisible||!bodyHandsOverhead(p,aspect)){
-      if(now-this.crossSeen<260)return true;
+    const linking=sprawl.effect!=='cross'&&now-lastResult<240&&twoIndicesUp(hands);
+    if(linking||!armsVisible||!bodyHandsOverhead(p,aspect)){
+      if(!linking&&now-this.crossSeen<(sprawl.effect==='cross'?700:260))return true;
       this.stable('',now);
       if(sprawl.effect==='cross'){
         sprawl.selectEffect('none');
         sprawl.notice('Let winter take root','Raise both hands above your head');
       }
-      this.note(armsVisible?'Raise both hands above your head':'Step back · show your head, shoulders and hands');
+      if(!linking)this.note(armsVisible?'Raise both hands above your head':'Step back · show your head, shoulders and hands');
       return false;
     }
     return this.holdWindowFrost(now,this.lastGood);
