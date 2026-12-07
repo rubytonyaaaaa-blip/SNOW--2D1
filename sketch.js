@@ -436,18 +436,18 @@ class SnowArtwork {
     // Fixed pigment clusters keep a handmade surface without per-frame randomness.
     this.frost=Array.from({length:280},(_,i)=>{
       const edge=this.lines[Math.floor(random()*this.lines.length)],q=random();
-      const z=random(),a=random()*TAU,scatter=(.008+random()*.038);
-      return {u:mix(edge[0],edge[2],q)+Math.cos(a)*scatter,v:mix(edge[1],edge[3],q)+Math.sin(a)*scatter,z,a,size:.6+random()*2.2,phase:random()*TAU};
+      const a=random()*TAU,scatter=(.008+random()*.038);
+      return {u:mix(edge[0],edge[2],q)+Math.cos(a)*scatter,v:mix(edge[1],edge[3],q)+Math.sin(a)*scatter,a,size:.65+random()*.55,phase:random()*TAU};
     });
-    this.floaters=Array.from({length:600},(_,i)=>({a:random()*TAU,r:1.08+random()*1.65,z:random(),phase:random()*TAU,size:1+random()*3.5,sx:random(),sy:random(),outer:i>=320}));
-    this.facets=Array.from({length:54},(_,i)=>{const arm=i%6,level=Math.floor(i/6),a=arm*TAU/6-Math.PI/2;const r=.16+level*.085;return {u:Math.cos(a)*r,v:Math.sin(a)*r,a,size:1.8+random()*3.2,z:random()};});
+    this.floaters=Array.from({length:600},(_,i)=>({a:random()*TAU,r:1.08+random()*1.65,phase:random()*TAU,size:1+random()*.5,sx:random(),sy:random(),outer:i>=320}));
+    this.facets=Array.from({length:54},(_,i)=>{const arm=i%6,level=Math.floor(i/6),a=arm*TAU/6-Math.PI/2;const r=.16+level*.085;return {u:Math.cos(a)*r,v:Math.sin(a)*r,a,size:1.8+random()*.8};});
     this.points=[];
     for(const [x,y,xx,yy] of this.lines) {
       const n=Math.max(2,Math.round(Math.hypot(xx-x,yy-y)/.013));
       for(let i=0;i<=n;i++) {
         const t=i/n,u=mix(x,xx,t),v=mix(y,yy,t);
         const phase=random()*TAU,spreadR=.8+random()*1.5;
-        this.points.push({u,v,x:u,y:v,jx:(random()-.5)*.009,jy:(random()-.5)*.009,dx:Math.cos(phase)*spreadR,dy:Math.sin(phase)*spreadR,phase,sx:random(),sy:random(),vx:0,vy:0,kind:Math.floor(random()*5),depth:.5+random()*.5,size:.45+random()*.95,alpha:.45+random()*.5});
+        this.points.push({u,v,x:u,y:v,jx:(random()-.5)*.009,jy:(random()-.5)*.009,dx:Math.cos(phase)*spreadR,dy:Math.sin(phase)*spreadR,phase,sx:random(),sy:random(),vx:0,vy:0,kind:Math.floor(random()*5),size:.65+random()*.45,alpha:.62+random()*.16});
       }
     }
   }
@@ -499,10 +499,19 @@ class SnowArtwork {
     bg.addColorStop(0,sp?'#b3c5d9':color(0));bg.addColorStop(.5,sp?'#829ebd':color(1));bg.addColorStop(1,sp?'#536f94':color(2));c.fillStyle=bg;c.fillRect(0,0,w,h);
     if(!trailOnly){
       if(sp&&this.frostBackground)c.drawImage(this.frostBackground,0,0,w,h);
-      const halo=c.createRadialGradient(w*.55,h*.5,0,w*.55,h*.5,w*.65);halo.addColorStop(0,sp?'rgba(165,210,222,.25)':'rgba(119,154,205,.12)');halo.addColorStop(1,'rgba(100,140,190,0)');c.fillStyle=halo;c.fillRect(0,0,w,h);
-      for(const f of this.ambient){const x=(f.x*w+Math.sin(t*.08+f.p)*10+w)%w,y=(f.y*h+(this.reducedMotion?0:t*(2+f.z*8)))%h;const alpha=.08+f.z*.28;if(f.z>.9)this.flake(x,y,2+f.z*2,alpha,f.p);else{c.fillStyle=`rgba(220,230,248,${alpha})`;c.beginPath();c.arc(x,y,.5+f.z,0,TAU);c.fill();}}
-      // Quiet depth particles stay present in both scenes.
-      for(const p of this.dust) {const x=p.x*w+Math.sin(t*.14+p.p)*7,y=(p.y*h+t*(1+p.z*3))%h;c.fillStyle=`rgba(189,222,236,${.1+p.z*.25})`;c.beginPath();c.arc(x,y,.4+p.z,0,TAU);c.fill();}
+      if(this.state.scene==='bloom'){
+        c.fillStyle='rgba(224,239,250,.27)';c.beginPath();
+        for(const f of this.ambient){
+          const x=f.x*w,y=(f.y*h+(this.reducedMotion?0:t*4))%h;
+          c.moveTo(x+.8,y);c.arc(x,y,.8,0,TAU);
+        }
+        c.fill();
+      }else{
+        const halo=c.createRadialGradient(w*.55,h*.5,0,w*.55,h*.5,w*.65);halo.addColorStop(0,sp?'rgba(165,210,222,.25)':'rgba(119,154,205,.12)');halo.addColorStop(1,'rgba(100,140,190,0)');c.fillStyle=halo;c.fillRect(0,0,w,h);
+        for(const f of this.ambient){const x=(f.x*w+Math.sin(t*.08+f.p)*10+w)%w,y=(f.y*h+(this.reducedMotion?0:t*(2+f.z*8)))%h;const alpha=.08+f.z*.28;if(f.z>.9)this.flake(x,y,2+f.z*2,alpha,f.p);else{c.fillStyle=`rgba(220,230,248,${alpha})`;c.beginPath();c.arc(x,y,.5+f.z,0,TAU);c.fill();}}
+        // Quiet depth particles stay present in both scenes.
+        for(const p of this.dust) {const x=p.x*w+Math.sin(t*.14+p.p)*7,y=(p.y*h+t*(1+p.z*3))%h;c.fillStyle=`rgba(189,222,236,${.1+p.z*.25})`;c.beginPath();c.arc(x,y,.4+p.z,0,TAU);c.fill();}
+      }
     }
     this.fieldBlend=mix(this.fieldBlend,this.state.field&&this.state.scene==='bloom'?1:0,ease);
     const bloomAlpha=trailOnly||this.state.scene==='sprawl'?0:(1-this.sceneMix)*(1-haloOpacity);
@@ -510,26 +519,20 @@ class SnowArtwork {
       const R=this.R*this.scale,rot=this.reducedMotion?0:Math.sin(t*.07)*.045;
       c.save();c.translate(this.cx,this.cy);c.rotate(rot);
       const motion=this.reducedMotion?0:t;
-      // Back plane: a faint pigment wash, with loose snow grains at different depths.
-      const wash=c.createRadialGradient(0,0,R*.08,0,0,R*1.35);
-      wash.addColorStop(0,`rgba(230,224,243,${.105*bloomAlpha})`);
-      wash.addColorStop(.5,`rgba(188,225,235,${.045*bloomAlpha})`);wash.addColorStop(1,'rgba(210,230,245,0)');
-      c.fillStyle=wash;c.fillRect(-R*1.4,-R*1.4,R*2.8,R*2.8);
       for(const f of this.floaters){
-        const a=f.a+motion*(.012+f.z*.018),rr=R*(f.r+this.spread*(.25+f.z*.65));
+        const a=f.a+motion*.018,rr=R*(f.r+this.spread*.48);
         let x=Math.cos(a)*rr+Math.sin(motion*.18+f.phase)*R*.025,y=Math.sin(a)*rr*.92;
         if(f.outer){x=(f.sx-.5)*w*1.05+Math.sin(motion*.09+f.phase)*12;y=f.sy*h-this.cy+Math.cos(motion*.08+f.phase)*10;
           const r=Math.hypot(x,y);if(r<R*1.12){const k=R*1.12/Math.max(1,r);x*=k;y*=k;}}
 
-        const alpha=bloomAlpha*(.27+f.z*.4)*(.7+.3*Math.sin(motion*.45+f.phase)**2);
-        if(f.z>.12)this.flake(x,y,3+f.size*2.3,alpha,a,this.palette[Math.floor(f.phase/TAU*5)],this.state.pattern);
-        else{c.fillStyle=`rgba(224,229,245,${alpha})`;c.beginPath();c.ellipse(x,y,f.size*(1.2-f.z*.5),f.size*.7,a,0,TAU);c.fill();}
+        const alpha=bloomAlpha*(.37+.08*Math.sin(motion*.45+f.phase)**2);
+        this.flake(x,y,3+f.size,alpha,a,this.palette[Math.floor(f.phase/TAU*5)],this.state.pattern);
       }
       if(this.spread<.97){
-      // Delicate secondary ribs create a translucent layer behind the main crystal.
+      // Fine lines follow the crystal branches.
       c.save();c.scale(1.035,1.035);c.rotate(.012);c.strokeStyle=`rgba(206,203,237,${.15*bloomAlpha*(1-this.spread)})`;c.lineWidth=1.2;c.beginPath();
       for(const edge of this.threads){c.moveTo(edge.x*R,edge.y*R);c.lineTo(edge.xx*R,edge.yy*R);}c.stroke();c.restore();
-      c.strokeStyle=`rgba(186,231,236,${.23*bloomAlpha*(1-this.spread)})`;c.lineWidth=.6;c.shadowColor='#c4f7fc';c.shadowBlur=1;c.beginPath();
+      c.strokeStyle=`rgba(186,231,236,${.23*bloomAlpha*(1-this.spread)})`;c.lineWidth=.6;c.beginPath();
       for(const edge of this.threads){const {x,y,xx,yy,bend}=edge;c.moveTo(x*R,y*R);c.quadraticCurveTo((x+xx)*R/2+bend*R,(y+yy)*R/2-bend*R,xx*R,yy*R);}c.stroke();c.shadowBlur=0;
       }
       const fx=((this.state.fieldX??.58)*w-this.cx)/R,fy=((this.state.fieldY??.43)*h-this.cy)/R;
@@ -546,7 +549,7 @@ class SnowArtwork {
         let tx=mix(p.u+p.jx,targetX,this.spread),ty=mix(p.v+p.jy,targetY,this.spread);
         const md=Math.hypot(p.x-fieldX,p.y-fieldY),influence=Math.max(0,1-md/1.0)*this.fieldBlend;
         if(influence>0){tx=mix(tx,fieldX,influence*.85);ty=mix(ty,fieldY,influence*.85);}
-        const ox=p.x,oy=p.y,k=28+p.depth*16;
+        const ox=p.x,oy=p.y,k=36;
         if(this.reducedMotion){p.x=tx;p.y=ty;p.vx=0;p.vy=0;}
         else{
           p.vx=(p.vx+(tx-p.x)*k*springStep)*Math.exp(-7*springStep);
@@ -554,7 +557,7 @@ class SnowArtwork {
           p.x=clamp(p.x+p.vx*springStep,-12,12);p.y=clamp(p.y+p.vy*springStep,-12,12);
         }
         const twinkle=.72+.28*Math.sin(motion*.9+p.phase)**2,alpha=p.alpha*(.8+this.spread*.15)*twinkle*bloomAlpha;
-        const size=p.size*(.75+p.depth*.5)*(1+influence*.5),x=p.x*R,y=p.y*R;
+        const size=p.size,x=p.x*R,y=p.y*R;
         // Short brush-like traces only when moving, never a permanent neon trail.
         if(!this.reducedMotion&&(this.spread>.1||influence>.05)&&p.kind===0){
           c.strokeStyle=`rgba(210,221,245,${alpha*.25})`;c.lineWidth=size*.65;c.beginPath();c.moveTo(x,y);c.lineTo(ox*R-p.vx*R*.025,oy*R-p.vy*R*.025);c.stroke();
@@ -563,19 +566,19 @@ class SnowArtwork {
         if(p.kind===0&&size>1){c.save();c.translate(x,y);c.rotate(p.phase+motion*.08);c.fillRect(-size*.4,-size,size*.8,size*2);c.restore();}
         else{c.beginPath();c.arc(x,y,size,0,TAU);c.fill();}
       }
-      // Mid plane: frost deposited unevenly along the crystal branches.
+      // Small frost marks follow the crystal branches.
       for(const f of this.frost){
-        const open=this.spread*(.35+f.z*.8),a=f.a+motion*.035;
+        const open=this.spread*.61,a=f.a+motion*.035;
         const x=(f.u+Math.cos(a)*open)*R,y=(f.v+Math.sin(a)*open)*R;
-        const alpha=(.09+f.z*.24)*bloomAlpha;
-        c.fillStyle=f.z>.65?`rgba(249,237,228,${alpha})`:f.z>.32?`rgba(211,226,245,${alpha})`:`rgba(226,212,240,${alpha})`;
+        const alpha=.19*bloomAlpha;
+        c.fillStyle=`rgba(226,238,248,${alpha})`;
         c.beginPath();c.ellipse(x,y,f.size*(.7+this.scale*.3),f.size*.6,f.a,0,TAU);c.fill();
       }
-      // Front plane: sparse cut-crystal facets, bright tips, and tiny satellite flakes.
+      // Flat diamond accents trace the crystal arms.
       for(const f of this.facets){
         const k=1+this.spread*1.2,x=f.u*R*k,y=f.v*R*k,sz=f.size*(.85+this.scale*.15);
         c.save();c.translate(x,y);c.rotate(f.a+Math.PI/2+this.spread*.4);
-        c.fillStyle=`rgba(238,244,250,${(.14+f.z*.19)*bloomAlpha})`;c.strokeStyle=`rgba(241,240,248,${.26*bloomAlpha})`;c.lineWidth=.45;
+        c.fillStyle=`rgba(238,244,250,${.23*bloomAlpha})`;c.strokeStyle=`rgba(241,240,248,${.26*bloomAlpha})`;c.lineWidth=.45;
         c.beginPath();c.moveTo(0,-sz*1.5);c.lineTo(sz*.5,0);c.lineTo(0,sz*1.5);c.lineTo(-sz*.5,0);c.closePath();c.fill();c.stroke();c.restore();
       }
       for(let arm=0;arm<6;arm++){
@@ -584,7 +587,7 @@ class SnowArtwork {
         const b=a+TAU/12,rr=R*(.71+this.spread*.8);
         this.flake(Math.cos(b)*rr,Math.sin(b)*rr,3.5,.25*bloomAlpha,-a);
       }
-      c.fillStyle=`rgba(234,255,255,${.9*bloomAlpha*(1-this.spread)})`;c.shadowBlur=2;c.shadowColor='#bcf7ff';c.beginPath();c.arc(0,0,2.4,0,TAU);c.fill();c.shadowBlur=0;c.restore();
+      c.fillStyle=`rgba(234,255,255,${.9*bloomAlpha*(1-this.spread)})`;c.beginPath();c.arc(0,0,2.4,0,TAU);c.fill();c.shadowBlur=0;c.restore();
     }
     if(!trailOnly&&this.sceneMix>.005&&this.state.scene!=='sprawl') {
       const count=Math.min(this.snow.length,Math.round(400+this.storm*1150)),sprites=this.storm>.18?this.stormSprites[this.state.snowPalette||0]:this.snowfallSprites;
